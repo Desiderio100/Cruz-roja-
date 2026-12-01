@@ -30,7 +30,8 @@ enum Configuracion {
     /// La misma dirección como texto, sin "/" al final (la usa el módulo de citas).
     static var urlBase: String { apiBaseURL.absoluteString }
 
-    /// Delegación que usa la agenda de citas por ahora (2 = Monterrey en los datos de prueba).
+    /// Delegación que usa la agenda de citas por ahora (2 = Cruz Roja Monterrey, Sede Alfonso
+    /// Reyes, después de db/14_directorio_nuevo_leon.sql).
     /// Provisional: cuando la pantalla de delegaciones entregue la más cercana, se toma de ahí.
     static let delegacionId = 2
 
@@ -38,9 +39,15 @@ enum Configuracion {
     /// Cambiar por la página exacta de donativos que nos dé el socio formador.
     static let urlDonar = URL(string: "https://www.cruzrojamexicana.org.mx")!
 
-    /// true mientras el directorio de delegaciones (tabla `delegacion`) tenga teléfonos INVENTADOS:
-    /// el respaldo sin internet de Emergencia y "Tu delegación" muestran el número pero NO lo
-    /// marcan (podría ser el número de alguien real).
-    /// Pásalo a false solo cuando la base tenga el directorio oficial.
-    static let directorioDePrueba = true
+    /// El directorio de delegaciones ya es el OFICIAL (db/14_directorio_nuevo_leon.sql): los
+    /// números son líneas reales de Cruz Roja. Mientras desarrollamos (compilación Debug) la app
+    /// pide confirmación antes de marcar, para no llamar por accidente al probar en un iPhone.
+    /// En la versión publicada (Release) marca directo: en una emergencia no hay que estorbar.
+    static let confirmarAntesDeMarcar: Bool = {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }()
 }

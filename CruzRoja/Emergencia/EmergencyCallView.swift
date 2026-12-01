@@ -5,14 +5,23 @@ import SwiftUI
 struct EmergencyCallView: View {
     let session: EmergencySession
     let endCall: () -> Void
+    let llamarPorTelefono: () -> Void
 
+    private enum Fase {
+        case llamando
+        case contestada
+        case sinRespuesta
+    }
+
+    @State private var fase: Fase = .llamando
     @State private var elapsedSeconds = 0
     @State private var llamada: LlamadaEnVivo
     @Environment(\.openURL) private var abrirURL
 
-    init(session: EmergencySession, endCall: @escaping () -> Void) {
+    init(session: EmergencySession, endCall: @escaping () -> Void, llamarPorTelefono: @escaping () -> Void) {
         self.session = session
         self.endCall = endCall
+        self.llamarPorTelefono = llamarPorTelefono
         _llamada = State(initialValue: LlamadaEnVivo(llamadaId: session.id))
     }
 
@@ -46,14 +55,14 @@ struct EmergencyCallView: View {
                         .padding(.bottom, 24)
                 }
 
-                callControls
+                controles
                     .padding(.bottom, 38)
             }
             .padding(.horizontal, 24)
         }
         .preferredColorScheme(.dark)
         .task {
-            await llamada.iniciar()
+            await esperarRespuesta()
         }
         .task {
             while !Task.isCancelled {
@@ -89,6 +98,14 @@ struct EmergencyCallView: View {
     }
 
     private var estadoDeLaLlamada: String {
+        switch fase {
+        case .llamando: "Llamando a la delegación"
+        case .sinRespuesta: "Nadie contestó"
+        case .contestada: estadoConectada
+        }
+    }
+
+    private var estadoConectada: String {
         switch llamada.conexion {
         case .conectando: "Conectando la llamada"
         case .fallo: "No se pudo conectar el audio"
@@ -176,18 +193,76 @@ struct EmergencyCallView: View {
             .font(.title3)
             .foregroundStyle(.white)
             .frame(width: 44, height: 44)
-            Button("Detener") {
-                Task { await llamada.apagarCamara() }
-            }
-                .font(.subheadline.bold())
-                .foregroundStyle(.white)
         }
         .padding(14)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 
+    private func esperarRespuesta() async {
+        let limite = Date().addingTimeInterval(75)
+        while !Task.isCancelled, Date() < limite {
+            if let estado = try? await EmergencyAPI.shared.callStatus(id: session.id) {
+                switch estado {
+                case "en_curso":
+                    elapsedSeconds = 0
+                    fase = .contestada
+                    await llamada.iniciar()
+                    return
+                case "perdida", "cortada", "finalizada":
+                    fase = .sinRespuesta
+                    return
+                default:
+                    break
+                }
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        if !Task.isCancelled { fase = .sinRespuesta }
+    }
+
+    @ViewBuilder
+    private var controles: some View {
+        switch fase {
+        case .llamando: controlesLlamando
+        case .sinRespuesta: controlesSinRespuesta
+        case .contestada: callControls
+        }
+    }
+
+    private var controlesLlamando: some View {
+        CallControl(title: "Cancelar", icon: "phone.down.fill", color: .rojoCruzRoja) {
+            Task {
+                try? await EmergencyAPI.shared.updateCall(id: session.id, status: "cortada")
+                await MainActor.run {
+                    endCall()
+                }
+            }
+        }
+    }
+
+    private var controlesSinRespuesta: some View {
+        VStack(spacing: 12) {
+            Button {
+                llamarPorTelefono()
+            } label: {
+                Label("Llamar por teléfono", systemImage: "phone.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.rojoCruzRoja)
+            .controlSize(.large)
+
+            Button("Cerrar") {
+                endCall()
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .controlSize(.large)
+        }
+    }
+
     private var callControls: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 4) {
             CallControl(
                 title: llamada.microfonoActivo ? "Silenciar" : "Activar audio",
                 icon: llamada.microfonoActivo ? "mic.slash.fill" : "mic.fill",
@@ -195,8 +270,6 @@ struct EmergencyCallView: View {
             ) {
                 Task { await llamada.alternarMicrofono() }
             }
-
-            Spacer()
 
             CallControl(
                 title: "Bocina",
@@ -206,7 +279,20 @@ struct EmergencyCallView: View {
                 llamada.alternarBocina()
             }
 
-            Spacer()
+            CallControl(
+                title: llamada.camaraActiva ? "Apagar cámara" : "Prender cámara",
+                icon: llamada.camaraActiva ? "video.slash.fill" : "video.fill",
+                isActive: llamada.camaraActiva,
+                isEnabled: llamada.camaraAutorizada
+            ) {
+                Task {
+                    if llamada.camaraActiva {
+                        await llamada.apagarCamara()
+                    } else {
+                        _ = await llamada.encenderCamara()
+                    }
+                }
+            }
 
             CallControl(title: "Colgar", icon: "phone.down.fill", color: .rojoCruzRoja) {
                 Task {
@@ -235,6 +321,7 @@ private struct CallControl: View {
     let icon: String
     var color: Color = .white.opacity(0.16)
     var isActive = false
+    var isEnabled = true
     let action: () -> Void
 
     var body: some View {
@@ -242,17 +329,19 @@ private struct CallControl: View {
             VStack(spacing: 9) {
                 Image(systemName: icon)
                     .font(.title2)
-                    .frame(width: 66, height: 66)
+                    .frame(width: 62, height: 62)
                     .background(isActive ? Color.white : color, in: Circle())
                     .foregroundStyle(isActive ? Color.black : Color.white)
 
                 Text(title)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.white)
-                    .frame(width: 82)
+                    .frame(width: 76)
             }
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
@@ -266,6 +355,8 @@ private struct CallControl: View {
                 name: "Cruz Roja Monterrey",
                 phone: "+528100000002"
             )
-        )
-    ) { }
+        ),
+        endCall: { },
+        llamarPorTelefono: { }
+    )
 }

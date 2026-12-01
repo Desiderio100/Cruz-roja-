@@ -6,8 +6,9 @@
 //  teléfono (HU11) y las coordenadas del GPS, que funciona sin internet. La persona llama por
 //  línea telefónica y le dicta sus coordenadas al operador.
 //
-//  ⚠️ Mientras Configuracion.directorioDePrueba sea true, el botón NO marca: los
-//  teléfonos del directorio de prueba son inventados.
+//  El número es la línea de urgencias 24 h de la delegación (Delegacion.telefono), no el de
+//  la unidad: varias unidades cierran en la noche. Los números son REALES: en compilaciones
+//  Debug se pide confirmación antes de marcar (Configuracion.confirmarAntesDeMarcar).
 //
 
 import CoreLocation
@@ -20,7 +21,8 @@ struct RespaldoSinInternetView: View {
 
     @Environment(Internet.self) private var internet
     @Environment(\.openURL) private var abrirURL
-    @State private var avisoPrueba = false
+    /// Número que espera confirmación para marcarse (solo en Debug).
+    @State private var porMarcar: String?
 
     private var numero: String { centro?.telefono ?? Telefono.emergencias }
 
@@ -31,7 +33,7 @@ struct RespaldoSinInternetView: View {
                     aviso
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(centro == nil ? "Número de emergencias" : "Delegación más cercana")
+                        Text(centro == nil ? "Número de emergencias" : "Delegación más cercana · urgencias 24 h")
                             .font(.caption.bold())
                             .foregroundStyle(Color.rojoCruzRoja)
                         Text(centro?.nombre ?? "Emergencias")
@@ -47,11 +49,20 @@ struct RespaldoSinInternetView: View {
                         .tarjetaConBorde()
 
                     Button {
-                        llamar()
+                        llamar(numero)
                     } label: {
                         Label("Llamar", systemImage: "phone.fill")
                     }
                     .buttonStyle(BotonRojo())
+
+                    if centro != nil {
+                        Button {
+                            llamar(Telefono.emergencias)
+                        } label: {
+                            Label("Llamar al 911", systemImage: "phone")
+                        }
+                        .buttonStyle(BotonBorde())
+                    }
 
                     Button("Cerrar", action: cerrar)
                         .buttonStyle(BotonBorde())
@@ -60,10 +71,14 @@ struct RespaldoSinInternetView: View {
                 .padding(.bottom, 24)
             }
             .pantalla("Llamada por teléfono")
-            .alert("Directorio de prueba", isPresented: $avisoPrueba) {
-                Button("Entendido", role: .cancel) { }
+            .alert("¿Llamar de verdad?",
+                   isPresented: Binding(get: { porMarcar != nil }, set: { if !$0 { porMarcar = nil } })) {
+                Button("Llamar", role: .destructive) {
+                    if let porMarcar { abrirURL(Telefono.url(porMarcar)) }
+                }
+                Button("Cancelar", role: .cancel) { }
             } message: {
-                Text("Este número es inventado y no se marca. Cuando la base tenga el directorio oficial, cambia Configuracion.directorioDePrueba a false.")
+                Text("Esta es una versión de desarrollo. El \(Telefono.paraMostrar(porMarcar ?? "")) es una línea REAL de emergencias: no la marques para probar. (En la versión publicada no se pregunta.)")
             }
         }
     }
@@ -75,7 +90,7 @@ struct RespaldoSinInternetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(internet.hayConexion ? "No pudimos conectar con el servidor." : "Sin internet.")
                     .font(.headline)
-                Text("Llama por línea telefónica a la delegación más cercana.")
+                Text("Llama por línea telefónica a Cruz Roja. Si no contestan, marca al 911.")
                     .font(.subheadline)
             }
         }
@@ -114,9 +129,9 @@ struct RespaldoSinInternetView: View {
         String(format: "%.4f° %@", abs(grados), grados >= 0 ? positivo : negativo)
     }
 
-    private func llamar() {
-        if Configuracion.directorioDePrueba {
-            avisoPrueba = true
+    private func llamar(_ numero: String) {
+        if Configuracion.confirmarAntesDeMarcar {
+            porMarcar = numero
         } else {
             abrirURL(Telefono.url(numero))
         }

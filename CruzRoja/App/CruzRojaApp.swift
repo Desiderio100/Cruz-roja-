@@ -1,6 +1,7 @@
 // Arranque de la app: crea lo compartido (una sola vez) y decide qué pantalla mostrar.
 // Si tu función necesita algo compartido, créalo aquí con @State y agrégalo con otro .environment(...).
 
+import SwiftData
 import SwiftUI
 
 @main
@@ -11,6 +12,9 @@ struct CruzRojaApp: App {
     @State private var capacitacion = CapacitacionModelo()
     @State private var internet = Internet()
     @State private var directorio = DirectorioDelegaciones()
+    /// Ficha médica (SwiftData, solo en este iPhone). Si la base no abre, usa una en memoria:
+    /// la app nunca se cae por la ficha (FichaMedica/Datos/AlmacenFichaMedica.swift).
+    private let fichaMedica = AlmacenFichaMedica.crearContenedor()
 
     var body: some Scene {
         WindowGroup {
@@ -22,6 +26,7 @@ struct CruzRojaApp: App {
                 .environment(capacitacion)
                 .environment(internet)
                 .environment(directorio)
+                .modelContainer(fichaMedica)
                 .tint(Color.rojoCruzRoja)
                 // Si el banco pide confirmar el pago fuera de la app, Stripe regresa por aquí
                 // (esquema "cruzroja://", ver CruzRoja-Info.plist y Ventas/PagoStripe.swift).
@@ -32,7 +37,8 @@ struct CruzRojaApp: App {
     }
 }
 
-/// Primera vez: Crea tu cuenta → Permisos → app. Después, directo a la pantalla principal.
+/// Primera vez: Crea tu cuenta → Tu ficha médica (opcional) → Permisos → app.
+/// Después, directo a la pantalla principal.
 struct RaizView: View {
     @Environment(SesionUsuario.self) private var sesion
 
@@ -40,6 +46,8 @@ struct RaizView: View {
         Group {
             if !sesion.registroListo {
                 RegistroView()
+            } else if !sesion.fichaOfrecida {
+                AsistenteFichaView(modo: .registro) { sesion.terminarFicha() }
             } else if !sesion.permisosListos {
                 PermisosView()
             } else {
@@ -47,6 +55,7 @@ struct RaizView: View {
             }
         }
         .animation(.default, value: sesion.registroListo)
+        .animation(.default, value: sesion.fichaOfrecida)
         .animation(.default, value: sesion.permisosListos)
     }
 }

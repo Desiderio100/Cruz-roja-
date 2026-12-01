@@ -3,8 +3,11 @@
 -- PELIGRO: borra la base de datos cruzroja completa, con todos sus datos.
 -- Úsalo solo en desarrollo, para volver a empezar desde cero. En producción NO.
 --
--- Después de correrlo, vuelve a correr 01_esquema.sql, 02_datos_prueba.sql y
--- 03_permisos_app.sql en ese orden.
+-- Después de correrlo, vuelve a correr todos los scripts en el orden de LEEME.md
+-- (01 → 02 → 03 → 07 → 08 → 03 → 09 → 10 → 11 → 12 → 13 → 14 → 15 → 04).
+--
+-- ⚠️ En Aiven borra también los datos de todo el equipo (llamadas, citas, pedidos...).
+-- Antes saca un respaldo con mysqldump (ver LEEME.md, "Migrar a la máquina virtual").
 --
 -- No borra al usuario cruzroja_app (así conservas su contraseña). MySQL no quita los
 -- permisos de una base borrada: se quedan anotados, pero 03_permisos_app.sql empieza

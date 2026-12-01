@@ -37,6 +37,13 @@ export function aLocal(fecha) {
   return { dia: aTexto(p.year, p.month, p.day), hora: `${p.hour}:${p.minute}`, diaMes: `${p.day}/${p.month}` };
 }
 
+export function cuando(instante) {
+  const local = aLocal(new Date(instante));
+  if (local.dia === hoy()) return `Hoy, ${local.hora}`;
+  if (local.dia === ayer()) return `Ayer, ${local.hora}`;
+  return `${local.diaMes}, ${local.hora}`;
+}
+
 export function desfase(fechaTexto) {
   const [a, m, d] = fechaTexto.split('-').map(Number);
   const mediodia = Date.UTC(a, m - 1, d, 12);

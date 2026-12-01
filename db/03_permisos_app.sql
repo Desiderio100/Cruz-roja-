@@ -133,10 +133,11 @@ GRANT SELECT, INSERT ON cruzroja.inscripcion_curso TO 'cruzroja_app'@'%';
 GRANT SELECT, INSERT ON cruzroja.consentimiento    TO 'cruzroja_app'@'%';
 GRANT SELECT, INSERT ON cruzroja.bitacora          TO 'cruzroja_app'@'%';
 
--- 4b. Pedidos y pagos con Stripe (08_pedidos.sql). Solo si ya corriste el 08: si las tablas
---     todavía no existen, este bloque no hace nada (y la próxima vez que corras el 03 las toma).
---     El pedido se crea y se actualiza (pendiente > pagado), pero nunca se borra. Los avisos
---     de Stripe son de solo agregar.
+-- 4b. Pedidos y pagos con Stripe (08_pedidos.sql) y transcripción de la llamada (10 y 11).
+--     Solo si esas tablas ya existen: si no, este bloque no hace nada (y la próxima vez que
+--     corras el 03 las toma). El pedido se crea y se actualiza (pendiente > pagado), pero
+--     nunca se borra. Los avisos de Stripe y la transcripción son de solo agregar.
+--     (Antes faltaba transcripcion aquí: correr el 03 le quitaba ese permiso a la app.)
 DROP PROCEDURE IF EXISTS zz_permisos_pedidos;
 
 DELIMITER //
@@ -150,6 +151,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.TABLES
                 WHERE table_schema = 'cruzroja' AND table_name = 'evento_stripe') THEN
         GRANT SELECT, INSERT ON cruzroja.evento_stripe TO 'cruzroja_app'@'%';
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.TABLES
+                WHERE table_schema = 'cruzroja' AND table_name = 'transcripcion') THEN
+        GRANT SELECT, INSERT ON cruzroja.transcripcion TO 'cruzroja_app'@'%';
     END IF;
 END//
 

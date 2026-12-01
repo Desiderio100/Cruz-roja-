@@ -4,21 +4,22 @@ import { esc } from './util.js';
 const ETIQUETAS = { confirmada: 'Confirmada', pospuesta: 'Pospuesta' };
 
 export function agenda(modelo) {
+  const conAccion = Boolean(modelo.puedeModificar);
   const grupos = modelo.grupos
     .map((grupo) => {
       const filas = grupo.citas
         .map((cita) => {
-          const accion =
+          const boton =
             cita.estado === 'confirmada'
               ? `<button type="button" class="boton boton-chico" data-posponer data-folio="${esc(cita.folio)}" data-nombre="${esc(cita.nombre)}" data-hora="${esc(cita.hora)}" aria-label="Posponer la cita ${esc(cita.folio)} de ${esc(cita.nombre)}">Posponer</button>`
               : '';
+          const accion = conAccion ? `\n                <td class="accion">${boton}</td>` : '';
           return `            <tr data-estado="${esc(cita.estado)}"${cita.estado === 'cancelada' ? ' class="fila-cancelada"' : ''}>
                 <td class="numero">${esc(cita.hora)}</td>
                 <td class="numero">${esc(cita.folio)}</td>
                 <td>${esc(cita.nombre)}</td>
                 <td class="numero">${esc(cita.telefono)}</td>
-                <td><span class="estado estado-${esc(cita.estado)}">${ETIQUETAS[cita.estado] ?? 'Cancelada'}</span></td>
-                <td class="accion">${accion}</td>
+                <td><span class="estado estado-${esc(cita.estado)}">${ETIQUETAS[cita.estado] ?? 'Cancelada'}</span></td>${accion}
               </tr>`;
         })
         .join('\n');
@@ -35,8 +36,7 @@ export function agenda(modelo) {
             <col class="col-folio">
             <col>
             <col class="col-telefono">
-            <col class="col-estado">
-            <col class="col-accion">
+            <col class="col-estado">${conAccion ? '\n            <col class="col-accion">' : ''}
           </colgroup>
           <thead>
             <tr>
@@ -44,8 +44,7 @@ export function agenda(modelo) {
               <th scope="col">Folio</th>
               <th scope="col">Persona</th>
               <th scope="col">Teléfono</th>
-              <th scope="col">Estado</th>
-              <th scope="col" class="accion">Acción</th>
+              <th scope="col">Estado</th>${conAccion ? '\n              <th scope="col" class="accion"><span class="solo-lectores">Acción</span></th>' : ''}
             </tr>
           </thead>
           <tbody>
@@ -74,7 +73,7 @@ export function paginaCitas({ usuario, token, modelo }) {
         <button type="button" class="boton" id="siguiente" aria-label="Día siguiente">Siguiente</button>
       </div>
     </div>
-    <div class="herramienta">
+    <div class="herramienta"${modelo.puedeModificar ? ' hidden' : ''}>
       <label for="servicio">Servicio</label>
       <select id="servicio">
         <option value="todos">Todos</option>
@@ -106,7 +105,6 @@ ${agenda(modelo)}
     <div class="dialogo-cuerpo">
       <h2 id="dialogo-titulo">Posponer cita</h2>
       <p id="dialogo-detalle"></p>
-      <p>La persona verá la cita como pospuesta en su app y podrá elegir otro horario.</p>
     </div>
     <div class="dialogo-pie">
       <button type="submit" class="boton" value="cancelar">Conservar cita</button>
@@ -114,5 +112,5 @@ ${agenda(modelo)}
     </div>
   </form>
 </dialog>`;
-  return layout({ titulo: 'Citas del día', seccion: 'Citas', usuario, token, cuerpo, scripts: ['/js/citas.js'] });
+  return layout({ titulo: 'Citas del día', token, cuerpo, scripts: ['/js/citas.js'] });
 }

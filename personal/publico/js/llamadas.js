@@ -1,5 +1,5 @@
 const intervaloLlamada = 2000;
-const intervaloPerdidas = 10000;
+const intervaloHistorial = 10000;
 
 const camposDeLaFicha = [
   { clave: "nombre", etiqueta: "Nombre", tipo: "text", autocompletar: "off", sinCorrector: true },
@@ -12,7 +12,7 @@ const camposDeLaFicha = [
     sinCorrector: true,
     validar: (valor) => {
       const digitos = valor.replace(/[\s-]/g, "").replace(/^\+/, "");
-      if (valor !== "" && !/^\d{10,15}$/.test(digitos)) return "Escriba el celular con 10 dígitos, por ejemplo 55 5501 0142";
+      if (valor !== "" && !/^\d{10,15}$/.test(digitos)) return "Celular no válido";
       return "";
     }
   },
@@ -24,7 +24,7 @@ const camposDeLaFicha = [
     modoNumerico: true,
     ancho: "corto",
     sinCorrector: true,
-    validar: (valor) => (valor !== "" && !/^\d{1,5}$/.test(valor) ? "Escriba solo dígitos, por ejemplo 2" : "")
+    validar: (valor) => (valor !== "" && !/^\d{1,5}$/.test(valor) ? "Solo dígitos" : "")
   },
   { clave: "lesionPrincipal", etiqueta: "Lesión principal", tipo: "text" },
   { clave: "lugar", etiqueta: "Lugar", tipo: "text" },
@@ -33,6 +33,15 @@ const camposDeLaFicha = [
 ];
 
 const el = (id) => document.getElementById(id);
+const tituloOriginal = document.title;
+
+let contextoAudio = null;
+let intervaloTimbre = null;
+let hayEntrantes = false;
+let entrantesActuales = [];
+let historialActual = [];
+let fichasActuales = [];
+let huellaFichas = "";
 
 let actual = null;
 let ultimaLinea = 0;
@@ -82,6 +91,44 @@ function formatearDuracion(milisegundos) {
   const minutos = String(Math.floor(total / 60)).padStart(2, "0");
   const segundos = String(total % 60).padStart(2, "0");
   return `${minutos}:${segundos}`;
+}
+
+function prepararAudio() {
+  try {
+    contextoAudio = contextoAudio || new AudioContext();
+    if (contextoAudio.state === "suspended") contextoAudio.resume();
+  } catch (error) {
+    contextoAudio = null;
+  }
+}
+
+function sonarTimbre() {
+  if (!contextoAudio || contextoAudio.state !== "running") return;
+  for (const retraso of [0, 0.25]) {
+    const oscilador = contextoAudio.createOscillator();
+    const volumen = contextoAudio.createGain();
+    oscilador.frequency.value = 880;
+    volumen.gain.value = 0.12;
+    oscilador.connect(volumen);
+    volumen.connect(contextoAudio.destination);
+    const inicio = contextoAudio.currentTime + retraso;
+    oscilador.start(inicio);
+    oscilador.stop(inicio + 0.15);
+  }
+}
+
+function actualizarTimbre(hay) {
+  if (hay === hayEntrantes) return;
+  hayEntrantes = hay;
+  if (hay) {
+    document.title = "Llamada entrante | " + tituloOriginal;
+    sonarTimbre();
+    intervaloTimbre = setInterval(sonarTimbre, 2000);
+  } else {
+    document.title = tituloOriginal;
+    clearInterval(intervaloTimbre);
+    intervaloTimbre = null;
+  }
 }
 
 function mostrar(vista) {
@@ -171,7 +218,7 @@ function crearCampo(definicion) {
     error.textContent = "";
     entrada.removeAttribute("aria-invalid");
     sinGuardar = true;
-    escribirEstado(actual && actual.terminada ? "La llamada terminó. Guarde la ficha." : "Hay cambios sin guardar.");
+    escribirEstado(actual && actual.terminada ? "La llamada terminó." : "Hay cambios sin guardar.");
   });
 
   const clase = definicion.ancho ? `campo campo-${definicion.ancho}` : "campo";
@@ -199,6 +246,7 @@ function pintarFicha(datos) {
 }
 
 function construirLlamada(datos) {
+  limpiarEntrantes();
   actual = { id: datos.id, inicio: new Date(datos.inicio), terminada: false, fin: 0 };
   ultimaLinea = 0;
   sinGuardar = false;
@@ -234,8 +282,8 @@ function marcarTerminada() {
   el("titulo-llamada").textContent = "Llamada terminada";
   escribirEstado(
     sinGuardar
-      ? "La persona terminó la llamada. Guarde la ficha y finalice."
-      : "La persona terminó la llamada. Revise la ficha y presione Finalizar llamada."
+      ? "La persona terminó la llamada."
+      : "La persona terminó la llamada."
   );
 }
 
@@ -275,74 +323,235 @@ async function traerTranscripcion() {
   if (alFinal) lista.scrollTop = lista.scrollHeight;
 }
 
+function pintarEntrantes(entrantes) {
+  const seFueAlguna = entrantesActuales.some((anterior) => !entrantes.some((nueva) => nueva.id === anterior.id));
+  const llegoNueva = entrantes.some((nueva) => !entrantesActuales.some((anterior) => anterior.id === nueva.id));
+  entrantesActuales = entrantes;
+  actualizarTimbre(entrantes.length > 0);
+  if (llegoNueva) seleccionarPestana("entrantes");
+  pintarLlamadas();
+  if (seFueAlguna) cargarHistorial();
+}
+
+function limpiarEntrantes() {
+  entrantesActuales = [];
+  actualizarTimbre(false);
+  pintarLlamadas();
+}
+
+function filaDeEntrante(entrante, indice) {
+  const boton = crear("button", { type: "button", class: indice === 0 ? "boton boton-primario" : "boton" }, "Contestar");
+  boton.addEventListener("click", () => contestar(entrante.id, boton));
+  return crear(
+    "tr",
+    { class: "fila-suena" },
+    crear(
+      "td",
+      {},
+      crear("span", { class: "punto-suena", "aria-hidden": "true" }),
+      crear("strong", {}, entrante.nombre || "Sin nombre")
+    ),
+    crear("td", { class: "numero" }, entrante.telefono ? formatearTelefono(entrante.telefono) : "Sin número"),
+    crear("td", { class: "numero estado-suena" }, `Suena ${formatearDuracion(entrante.segundos * 1000)}`),
+    crear("td", { class: "accion" }, boton)
+  );
+}
+
+function filaDeHistorial(llamada) {
+  return crear(
+    "tr",
+    {},
+    crear("td", {}, llamada.nombre || "Sin nombre"),
+    crear("td", { class: "numero" }, llamada.telefono ? formatearTelefono(llamada.telefono) : "Sin número"),
+    crear(
+      "td",
+      {},
+      crear("span", { class: llamada.resultado === "perdida" ? "resultado-perdida" : "resultado-contestada" }, llamada.resultado === "perdida" ? "Perdida" : "Contestada"),
+      crear("span", { class: "hora-llamada" }, llamada.cuando)
+    )
+  );
+}
+
+function filaDeFicha(ficha) {
+  const enlace = crear("a", { class: "enlace-ficha", href: `/Fichas/${encodeURIComponent(ficha.id)}` }, ficha.nombre || "Sin nombre");
+  if (!ficha.nombre) enlace.classList.add("sin-dato");
+  const abrir = (evento) => {
+    evento.preventDefault();
+    if (actual) window.open(enlace.href, "_blank", "noopener");
+    else location.href = enlace.href;
+  };
+  enlace.addEventListener("click", abrir);
+  const fila = crear(
+    "tr",
+    { class: "fila-ficha" },
+    crear("td", { class: "numero" }, ficha.cuando),
+    crear("td", { class: "celda-corta" }, enlace),
+    crear("td", { class: "numero" }, ficha.celular ? formatearTelefono(ficha.celular) : crear("span", { class: "sin-dato" }, "Sin dato")),
+    crear("td", { class: "celda-corta" }, ficha.motivo || crear("span", { class: "sin-dato" }, "Sin motivo"))
+  );
+  fila.addEventListener("click", (evento) => {
+    if (evento.target !== enlace) abrir(evento);
+  });
+  return fila;
+}
+
+function tablaDeFichas(filas) {
+  return crear(
+    "div",
+    { class: "contenedor-tabla" },
+    crear(
+      "table",
+      {},
+      crear("caption", {}, "Fichas de la delegación"),
+      crear("colgroup", {}, crear("col", { class: "col-fecha" }), crear("col"), crear("col", { class: "col-telefono" }), crear("col")),
+      crear(
+        "thead",
+        {},
+        crear(
+          "tr",
+          {},
+          crear("th", { scope: "col" }, "Fecha"),
+          crear("th", { scope: "col" }, "Nombre"),
+          crear("th", { scope: "col" }, "Celular"),
+          crear("th", { scope: "col" }, "Motivo")
+        )
+      ),
+      crear("tbody", {}, ...filas)
+    )
+  );
+}
+
+function tablaDeLlamadas(descripcion, conAccion, filas) {
+  const columnas = [crear("col"), crear("col", { class: "col-telefono" }), crear("col", { class: "col-estado-llamada" })];
+  const encabezados = [
+    crear("th", { scope: "col" }, "Persona"),
+    crear("th", { scope: "col" }, "Teléfono"),
+    crear("th", { scope: "col" }, "Estado")
+  ];
+  if (conAccion) {
+    columnas.push(crear("col", { class: "col-accion" }));
+    encabezados.push(crear("th", { scope: "col", class: "accion" }, crear("span", { class: "solo-lectores" }, "Acción")));
+  }
+  return crear(
+    "div",
+    { class: "contenedor-tabla" },
+    crear(
+      "table",
+      {},
+      crear("caption", {}, descripcion),
+      crear("colgroup", {}, ...columnas),
+      crear("thead", {}, crear("tr", {}, ...encabezados)),
+      crear("tbody", {}, ...filas)
+    )
+  );
+}
+
+function pintarLlamadas() {
+  const contador = el("contador-entrantes");
+  contador.textContent = String(entrantesActuales.length);
+  contador.hidden = entrantesActuales.length === 0;
+
+  el("llamadas-entrantes").replaceChildren(
+    entrantesActuales.length
+      ? tablaDeLlamadas("Llamadas entrantes", true, entrantesActuales.map(filaDeEntrante))
+      : crear("p", { class: "vacio" }, "Sin llamadas en espera.")
+  );
+  el("llamadas-historial").replaceChildren(
+    historialActual.length
+      ? tablaDeLlamadas("Historial de llamadas", false, historialActual.map(filaDeHistorial))
+      : crear("p", { class: "vacio" }, "Sin llamadas.")
+  );
+  el("llamadas-fichas").replaceChildren(
+    fichasActuales.length
+      ? tablaDeFichas(fichasActuales.map(filaDeFicha))
+      : crear("p", { class: "vacio" }, "Sin fichas.")
+  );
+}
+
+const pestanas = ["entrantes", "historial", "fichas"];
+
+function seleccionarPestana(nombre) {
+  for (const pestana of pestanas) {
+    const activa = pestana === nombre;
+    const boton = el(`pestana-${pestana}`);
+    boton.setAttribute("aria-selected", String(activa));
+    boton.tabIndex = activa ? 0 : -1;
+    el(`panel-${pestana}`).hidden = !activa;
+  }
+}
+
+for (const pestana of pestanas) {
+  const boton = el(`pestana-${pestana}`);
+  boton.addEventListener("click", () => seleccionarPestana(pestana));
+  boton.addEventListener("keydown", (evento) => {
+    if (evento.key !== "ArrowRight" && evento.key !== "ArrowLeft") return;
+    evento.preventDefault();
+    const paso = evento.key === "ArrowRight" ? 1 : pestanas.length - 1;
+    const otra = pestanas[(pestanas.indexOf(pestana) + paso) % pestanas.length];
+    seleccionarPestana(otra);
+    el(`pestana-${otra}`).focus();
+  });
+}
+
+async function traerEntrantes() {
+  if (actual) return;
+  const { ok, datos } = await pedir("/Llamadas/Entrantes");
+  if (!ok || actual) return;
+  mostrar("sin");
+  pintarEntrantes(datos);
+}
+
+async function contestar(id, boton) {
+  boton.disabled = true;
+  el("entrantes-aviso").textContent = "";
+  try {
+    const { ok, datos } = await pedir("/Llamadas/Contestar", { llamada: id });
+    if (!ok) {
+      el("entrantes-aviso").textContent = datos.error || "No se pudo contestar la llamada.";
+      await traerEntrantes();
+      return;
+    }
+    construirLlamada(datos);
+  } catch (error) {
+    if (error.message !== "sesion") {
+      el("entrantes-aviso").textContent = "No se pudo contestar. Revise la conexión.";
+      boton.disabled = false;
+    }
+  }
+}
+
 async function ciclo() {
   try {
     const { ok, datos } = await pedir("/Llamadas/Actual");
     if (ok) procesarActual(datos);
     await traerTranscripcion();
+    await traerEntrantes();
   } catch (error) {
     if (error.message === "sesion") return;
   }
   setTimeout(ciclo, intervaloLlamada);
 }
 
-async function cargarPerdidas() {
+async function cargarHistorial() {
   try {
-    const { ok, datos } = await pedir("/Llamadas/Perdidas");
+    const { ok, datos } = await pedir("/Llamadas/Historial");
     if (!ok) return;
-    const contenedor = el("perdidas");
-    if (!datos.length) {
-      contenedor.replaceChildren(crear("p", { class: "vacio" }, "No hay llamadas perdidas en las últimas 24 horas."));
-      return;
-    }
-    const filas = datos.map((llamada) =>
-      crear(
-        "tr",
-        {},
-        crear("td", { class: "numero" }, llamada.cuando),
-        crear("td", {}, llamada.nombre || "Sin nombre"),
-        crear("td", { class: "numero" }, llamada.telefono ? formatearTelefono(llamada.telefono) : "Sin número"),
-        crear(
-          "td",
-          { class: "accion" },
-          llamada.telefono
-            ? crear("a", { class: "boton boton-chico", href: `tel:${llamada.telefono}` }, "Devolver llamada")
-            : ""
-        )
-      )
-    );
-    contenedor.replaceChildren(
-      crear(
-        "div",
-        { class: "contenedor-tabla" },
-        crear(
-          "table",
-          {},
-          crear("caption", {}, "Llamadas perdidas"),
-          crear(
-            "colgroup",
-            {},
-            crear("col", { class: "col-folio" }),
-            crear("col"),
-            crear("col", { class: "col-telefono" }),
-            crear("col", { class: "col-accion" })
-          ),
-          crear(
-            "thead",
-            {},
-            crear(
-              "tr",
-              {},
-              crear("th", { scope: "col" }, "Cuándo"),
-              crear("th", { scope: "col" }, "Persona"),
-              crear("th", { scope: "col" }, "Teléfono"),
-              crear("th", { scope: "col", class: "accion" }, "Acción")
-            )
-          ),
-          crear("tbody", {}, ...filas)
-        )
-      )
-    );
+    historialActual = datos;
+    pintarLlamadas();
+  } catch (error) {
+    if (error.message === "sesion") return;
+  }
+}
+
+async function cargarFichas() {
+  try {
+    const { ok, datos } = await pedir("/Fichas/Lista");
+    if (!ok) return;
+    const huella = JSON.stringify(datos);
+    if (huella === huellaFichas) return;
+    huellaFichas = huella;
+    fichasActuales = datos;
+    pintarLlamadas();
   } catch (error) {
     if (error.message === "sesion") return;
   }
@@ -423,7 +632,8 @@ el("dialogo-finalizar").addEventListener("close", async () => {
     tocados.clear();
     el("franja").replaceChildren();
     mostrar("sin");
-    cargarPerdidas();
+    cargarHistorial();
+    traerEntrantes().catch(() => {});
   } catch (error) {
     if (error.message !== "sesion") escribirEstado("No se pudo finalizar la llamada. Revise la conexión.");
   }
@@ -433,7 +643,13 @@ window.addEventListener("beforeunload", (evento) => {
   if (sinGuardar) evento.preventDefault();
 });
 
+document.addEventListener("pointerdown", prepararAudio);
+document.addEventListener("keydown", prepararAudio);
+
 setInterval(actualizarDuracion, 1000);
-setInterval(cargarPerdidas, intervaloPerdidas);
-cargarPerdidas();
+setInterval(cargarHistorial, intervaloHistorial);
+setInterval(cargarFichas, intervaloHistorial);
+if (location.hash === "#fichas") seleccionarPestana("fichas");
+cargarHistorial();
+cargarFichas();
 ciclo();

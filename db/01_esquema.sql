@@ -340,7 +340,6 @@ CREATE TABLE cita (
     nombre          VARCHAR(120) NOT NULL,
     telefono        VARCHAR(16)  NOT NULL,
     dispositivo_id  CHAR(36)     NULL,
-    aviso_aceptado  TINYINT(1)   NOT NULL,
     creado_en       DATETIME(3)  NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     -- Sustituye al índice parcial de PostgreSQL: vale 1 solo en las citas confirmadas; en las
     -- demás es null, y los null no chocan entre sí. Una cita cancelada o pospuesta libera el horario.
@@ -356,8 +355,8 @@ CREATE TABLE cita (
     CONSTRAINT cita_especialista_fk FOREIGN KEY (especialista_id, servicio) REFERENCES especialista (id, servicio),
     CONSTRAINT cita_dispositivo_fk  FOREIGN KEY (dispositivo_id) REFERENCES dispositivo (id),
     CONSTRAINT cita_telefono CHECK (telefono REGEXP '^[+]?[0-9]{10,15}$'),
-    -- RF22: no se confirma sin aceptar el aviso de posible reprogramación.
-    CONSTRAINT cita_aviso_obligatorio CHECK (aviso_aceptado = 1),
+    -- (RF22, el aviso de posible reprogramación, lo muestra la app antes de agendar; la
+    -- columna aviso_aceptado se quitó en Aiven en noviembre de 2026.)
     -- Bloques de 1 hora exactos (consulta de 50 minutos).
     CONSTRAINT cita_bloque_de_una_hora CHECK (MINUTE(inicio) = 0 AND SECOND(inicio) = 0 AND MICROSECOND(inicio) = 0)
 ) ENGINE=InnoDB COMMENT='El folio es consecutivo y adivinable: la API nunca debe devolver una cita solo por su folio, siempre comprobar el dispositivo.';

@@ -61,12 +61,8 @@ extension Centro {
             .sorted { $0.metros < $1.metros }
     }
 
-    /// "8112345600" → "81 1234 5600". Si no tiene 10 dígitos, se deja como viene.
-    var telefonoParaMostrar: String {
-        let d = Array(telefono.filter { $0.isASCII && $0.isNumber })
-        guard d.count == 10 else { return telefono }
-        return "\(String(d[0..<2])) \(String(d[2..<6])) \(String(d[6..<10]))"
-    }
+    /// "8114771477" → "81 1477 1477"; "8212121515" → "821 212 1515". Ver `Telefono.paraMostrar`.
+    var telefonoParaMostrar: String { Telefono.paraMostrar(telefono) }
 }
 
 /// Distancia legible: menos de 1 km en metros ("850 m"), si no en km con un decimal ("3.4 km").

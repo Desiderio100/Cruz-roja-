@@ -6,7 +6,9 @@ import { tokenDeTelefono } from '../livekit.js';
 
 /**
  * Botón de EMERGENCIA y llamada.   Responsable: Ayhan Ben Halima Martinez · A01647593
- *   POST  /api/llamadas        crea la llamada, elige la delegación activa más cercana y crea su ficha
+ *   POST  /api/llamadas        crea la llamada (entrante: suena hasta que un operador la contesta), elige la
+ *                              delegación activa más cercana y crea su ficha
+ *   GET   /api/llamadas/:id/estado  estado de la llamada (header X-Dispositivo-Id); la app espera aquí a que contesten
  *   PATCH /api/llamadas/:id    actualiza el estado o la autorización de video (solo el dispositivo dueño)
  *   POST  /api/llamadas/:id/sala           token para entrar a la sala de audio y video de la llamada
  *   POST  /api/llamadas/:id/transcripcion  líneas que la app transcribe en el teléfono
@@ -28,7 +30,7 @@ const crearLlamada = z.object({
 
 const actualizarLlamada = z.object({
   deviceId: idDispositivo,
-  status: z.enum(['en_curso', 'finalizada', 'cortada']).optional(),
+  status: z.enum(['finalizada', 'cortada']).optional(),
   videoAccepted: z.boolean().optional(),
 }).refine((body) => body.status !== undefined || body.videoAccepted !== undefined, {
   message: 'Se necesita al menos un cambio',
@@ -105,8 +107,8 @@ export function rutasLlamadas(pool) {
         `INSERT INTO llamada (
            id, delegacion_id, dispositivo_id, canal, estado,
            solicitante_nombre, solicitante_telefono,
-           latitud, longitud, precision_m, conectada_en, datos_recibidos_en
-         ) VALUES (?, ?, ?, 'internet', 'en_curso', ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+           latitud, longitud, precision_m
+         ) VALUES (?, ?, ?, 'internet', 'entrante', ?, ?, ?, ?, ?)`,
         [
           idLlamada, delegacion.id, entrada.deviceId,
           entrada.requesterName ?? null, entrada.requesterPhone ?? null,
@@ -128,7 +130,7 @@ export function rutasLlamadas(pool) {
       await conexion.commit();
       res.status(201).json({
         id: idLlamada,
-        status: 'en_curso',
+        status: 'entrante',
         delegation: { id: delegacion.id, name: delegacion.nombre, phone: delegacion.phone },
       });
     } catch (error) {
@@ -144,25 +146,34 @@ export function rutasLlamadas(pool) {
     const cuerpo = actualizarLlamada.safeParse(req.body);
     if (!id.success || !cuerpo.success) throw new ErrorHttp(400, 'datos no válidos');
 
-    const campos = [];
-    const valores = [];
+    const sala = id.data.toLowerCase();
+    await llamadaDelDispositivo(pool, sala, cuerpo.data.deviceId);
+
     if (cuerpo.data.status !== undefined) {
-      campos.push('estado = ?');
-      valores.push(cuerpo.data.status);
-      if (['finalizada', 'cortada'].includes(cuerpo.data.status)) campos.push('fin = UTC_TIMESTAMP(3)');
+      await pool.execute(
+        `UPDATE llamada
+            SET estado = IF(estado = 'entrante', 'perdida', ?), fin = UTC_TIMESTAMP(3)
+          WHERE id = ? AND dispositivo_id = ? AND estado IN ('entrante', 'en_curso')`,
+        [cuerpo.data.status, sala, cuerpo.data.deviceId]
+      );
     }
     if (cuerpo.data.videoAccepted !== undefined) {
-      campos.push('video_aceptado = ?');
-      valores.push(cuerpo.data.videoAccepted ? 1 : 0);
+      await pool.execute(
+        'UPDATE llamada SET video_aceptado = ? WHERE id = ? AND dispositivo_id = ?',
+        [cuerpo.data.videoAccepted ? 1 : 0, sala, cuerpo.data.deviceId]
+      );
     }
-    valores.push(id.data.toLowerCase(), cuerpo.data.deviceId);
-
-    const [resultado] = await pool.execute(
-      `UPDATE llamada SET ${campos.join(', ')} WHERE id = ? AND dispositivo_id = ?`,
-      valores
-    );
-    if (resultado.affectedRows === 0) throw new ErrorHttp(404, 'la llamada no existe');
     res.status(204).end();
+  });
+
+  router.get('/:id/estado', async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const dispositivo = idDispositivo.safeParse(req.get('X-Dispositivo-Id') ?? '');
+    if (!id.success || !dispositivo.success) throw new ErrorHttp(400, 'datos no válidos');
+
+    await pool.query('CALL llamadas_marcar_perdidas(?)', [60]);
+    const llamada = await llamadaDelDispositivo(pool, id.data.toLowerCase(), dispositivo.data);
+    res.json({ status: llamada.estado });
   });
 
   router.post('/:id/sala', async (req, res) => {
@@ -172,6 +183,7 @@ export function rutasLlamadas(pool) {
     const sala = id.data.toLowerCase();
 
     const llamada = await llamadaDelDispositivo(pool, sala, cuerpo.data.deviceId);
+    if (llamada.estado === 'entrante') throw new ErrorHttp(409, 'la llamada todavía no fue contestada');
     if (llamada.estado !== 'en_curso') throw new ErrorHttp(409, 'la llamada ya terminó');
     res.json(await tokenDeTelefono(sala, cuerpo.data.deviceId));
   });

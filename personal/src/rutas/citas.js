@@ -7,9 +7,10 @@ import { ErrorHttp } from '../errores.js';
 
 export function rutasCitas(repositorio) {
   const router = Router();
-  router.use('/Citas', requiereRol('administrativo'));
+  router.use('/Citas', requiereRol('administrativo', 'especialista'));
 
-  async function cargar(personalId, fechaTexto) {
+  async function cargar(usuario, fechaTexto) {
+    const personalId = usuario.id;
     const fecha = fechaValida(fechaTexto) ? fechaTexto : hoy();
     const citas = await repositorio.citasDelDia(personalId, fecha, desfase(fecha));
 
@@ -37,22 +38,22 @@ export function rutasCitas(repositorio) {
           })),
       }));
 
-    return { fecha, fechaTexto: fechaEnPalabras(fecha), grupos };
+    return { fecha, fechaTexto: fechaEnPalabras(fecha), grupos, puedeModificar: usuario.rol === 'especialista' };
   }
 
   const fechaDe = (req) => (typeof req.query.fecha === 'string' ? req.query.fecha : '');
 
   router.get('/Citas', async (req, res) => {
-    const modelo = await cargar(req.session.usuario.id, fechaDe(req));
+    const modelo = await cargar(req.session.usuario, fechaDe(req));
     res.type('html').send(paginaCitas({ usuario: req.session.usuario, token: req.session.csrf, modelo }));
   });
 
   router.get('/Citas/Agenda', async (req, res) => {
-    const modelo = await cargar(req.session.usuario.id, fechaDe(req));
+    const modelo = await cargar(req.session.usuario, fechaDe(req));
     res.type('html').send(agenda(modelo));
   });
 
-  router.post('/Citas/Posponer', async (req, res) => {
+  router.post('/Citas/Posponer', requiereRol('especialista'), async (req, res) => {
     const folio = req.body?.folio;
     if (typeof folio !== 'string' || !folio) throw new ErrorHttp(400, 'Falta el folio');
     await repositorio.posponerCita(req.session.usuario.id, folio);

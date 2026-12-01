@@ -67,7 +67,7 @@ function aplicarFiltros() {
   const fecha = texto.charAt(0).toUpperCase() + texto.slice(1);
   if (visibles === 0) {
     controles.agenda.append(
-      crear("p", { class: "panel vacio", id: "vacio" }, "No hay citas con estos filtros. Cambie el día, el servicio o el estado.")
+      crear("p", { class: "panel vacio", id: "vacio" }, "No hay citas con estos filtros.")
     );
     controles.resumen.textContent = `${fecha}: sin citas.`;
     return;
@@ -93,7 +93,7 @@ async function cargarAgenda() {
   try {
     const respuesta = await pedir(`/Citas/Agenda?fecha=${controles.fecha.value}`);
     if (!respuesta.ok) {
-      mostrarMensaje("No se pudo actualizar la agenda. Se intentará de nuevo en unos minutos.", true);
+      mostrarMensaje("No se pudo actualizar la agenda.", true);
       return;
     }
     controles.agenda.innerHTML = await respuesta.text();
@@ -125,7 +125,7 @@ controles.dialogo.addEventListener("close", async () => {
       body: JSON.stringify({ folio: cita.folio })
     });
     if (respuesta.ok) {
-      mostrarMensaje(`Cita ${cita.folio} pospuesta. La persona verá el cambio en su app.`, false);
+      mostrarMensaje(`Cita ${cita.folio} pospuesta.`, false);
     } else {
       const datos = await respuesta.json().catch(() => ({}));
       mostrarMensaje(datos.error || "No se pudo posponer la cita.", true);

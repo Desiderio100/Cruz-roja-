@@ -1,134 +1,78 @@
 {
-  "nota": "Copia del directorio que va dentro de la app (GET /api/delegaciones, versión 15). Solo se usa si el teléfono nunca ha podido bajar el directorio. Son DATOS DE PRUEBA (db/02_datos_prueba.sql y db/12_cursos_y_centros.sql): al cargar el directorio oficial en la base, vuelve a generar este archivo.",
-  "version": 15,
+  "nota": "Copia del directorio que va dentro de la app (GET /api/delegaciones, versión 39). Solo se usa si el teléfono nunca ha podido bajar el directorio. Es el directorio OFICIAL de Cruz Roja Nuevo León (db/14_directorio_nuevo_leon.sql; fuente: cruzrojanuevoleon.org/contacto, 26/nov/2026). 'telefono' es la línea de urgencias 24 h; 'telefonoUnidad', el de la unidad en su horario. Si cambia el directorio en la base, vuelve a generar este archivo (ver db/LEEME.md).",
+  "version": 39,
   "delegaciones": [
-    {
-      "id": 13,
-      "nombre": "Cruz Roja Apodaca",
-      "telefono": "+528112345606",
-      "latitud": 25.7817,
-      "longitud": -100.188,
-      "estado": "Nuevo León",
-      "direccion": "Apodaca, N.L.",
-      "referencia": "Sobre Av. Miguel Alemán, a la altura del centro de Apodaca"
-    },
-    {
-      "id": 1,
-      "nombre": "Cruz Roja Centro (prueba)",
-      "telefono": "+525500000001",
-      "latitud": 19.4326,
-      "longitud": -99.1332,
-      "estado": "Ciudad de México"
-    },
     {
       "id": 14,
       "nombre": "Cruz Roja Escobedo",
-      "telefono": "+528112345607",
-      "latitud": 25.799,
-      "longitud": -100.324,
+      "telefono": "+528114771477",
+      "telefonoUnidad": "+528114932730",
+      "latitud": 25.798194,
+      "longitud": -100.311794,
       "estado": "Nuevo León",
-      "direccion": "General Escobedo, N.L.",
-      "referencia": "Sobre Av. Raúl Salinas, cerca de la presidencia municipal"
+      "direccion": "Av. Benito Juárez s/n, Col. Las Encinas, General Escobedo, N.L., C.P. 66050",
+      "referencia": "Sobre Av. Benito Juárez, cerca de Av. Donato Elizondo",
+      "horario": "Lunes a domingo, 8:00 a 20:00"
     },
     {
-      "id": 3,
-      "nombre": "Cruz Roja Guadalajara (prueba)",
-      "telefono": "+523300000003",
-      "latitud": 20.6597,
-      "longitud": -103.3496,
-      "estado": "Jalisco"
-    },
-    {
-      "id": 10,
-      "nombre": "Cruz Roja Guadalupe",
-      "telefono": "+528112345603",
-      "latitud": 25.6767,
-      "longitud": -100.2565,
+      "id": 17,
+      "nombre": "Cruz Roja Linares",
+      "telefono": "+528212121515",
+      "telefonoUnidad": "+528262681772",
+      "latitud": 24.858302,
+      "longitud": -99.562954,
       "estado": "Nuevo León",
-      "direccion": "Guadalupe, N.L.",
-      "referencia": "Sobre Av. Benito Juárez, frente a la plaza principal"
-    },
-    {
-      "id": 5,
-      "nombre": "Cruz Roja Mérida (prueba)",
-      "telefono": "+529900000005",
-      "latitud": 20.9674,
-      "longitud": -89.5926,
-      "estado": "Yucatán"
+      "direccion": "Av. Jesús Ramal Garza 101, Col. Centro, Linares, N.L., C.P. 67700",
+      "referencia": "Sobre Av. Jesús Ramal Garza, en el centro de Linares",
+      "horario": "Lunes a viernes, 12:00 a 20:00; sábado, 8:00 a 16:00"
     },
     {
       "id": 2,
-      "nombre": "Cruz Roja Monterrey (prueba)",
-      "telefono": "+528100000002",
-      "latitud": 25.6866,
-      "longitud": -100.3161,
-      "estado": "Nuevo León"
-    },
-    {
-      "id": 7,
-      "nombre": "Cruz Roja Monterrey Centro",
-      "telefono": "+528112345600",
-      "latitud": 25.6714,
-      "longitud": -100.309,
+      "nombre": "Cruz Roja Monterrey (Sede Alfonso Reyes)",
+      "telefono": "+528114771477",
+      "telefonoUnidad": "+528114771482",
+      "latitud": 25.698243,
+      "longitud": -100.316038,
       "estado": "Nuevo León",
-      "direccion": "Centro de Monterrey, N.L.",
-      "referencia": "Sobre Av. Constitución, a dos cuadras de la Macroplaza"
+      "direccion": "Av. Alfonso Reyes 2503 Nte., Col. Del Prado, Monterrey, N.L., C.P. 64410",
+      "referencia": "Sobre Av. Alfonso Reyes, junto a la calle Henry Dunant",
+      "horario": "Lunes a domingo, 8:00 a 20:00"
     },
     {
-      "id": 8,
-      "nombre": "Cruz Roja Monterrey Sur",
-      "telefono": "+528112345601",
-      "latitud": 25.637,
-      "longitud": -100.285,
+      "id": 16,
+      "nombre": "Cruz Roja Monterrey (Unidad Lincoln)",
+      "telefono": "+528114771477",
+      "telefonoUnidad": "+528114932732",
+      "latitud": 25.760804,
+      "longitud": -100.408446,
       "estado": "Nuevo León",
-      "direccion": "Zona Tec / Contry, N.L.",
-      "referencia": "Sobre Av. Eugenio Garza Sada, pasando el Tec"
+      "direccion": "Av. Lincoln 4001, Col. Puerta de Hierro, Monterrey, N.L., C.P. 64346",
+      "referencia": "Cerca de Av. Abraham Lincoln y Prolongación Ruiz Cortines",
+      "horario": "Lunes a viernes, 14:00 a 20:00; sábado, 8:00 a 20:00"
     },
     {
-      "id": 4,
-      "nombre": "Cruz Roja Puebla (prueba)",
-      "telefono": "+522200000004",
-      "latitud": 19.0414,
-      "longitud": -98.2063,
-      "estado": "Puebla"
-    },
-    {
-      "id": 9,
-      "nombre": "Cruz Roja San Nicolás",
-      "telefono": "+528112345602",
-      "latitud": 25.7417,
-      "longitud": -100.302,
+      "id": 15,
+      "nombre": "Cruz Roja San Pedro (Unidad Corregidora)",
+      "telefono": "+528114771477",
+      "telefonoUnidad": "+528114771921",
+      "latitud": 25.6686,
+      "longitud": -100.40295,
       "estado": "Nuevo León",
-      "direccion": "San Nicolás de los Garza, N.L.",
-      "referencia": "Sobre Av. Universidad, cerca de Av. Juárez"
-    },
-    {
-      "id": 11,
-      "nombre": "Cruz Roja San Pedro",
-      "telefono": "+528112345604",
-      "latitud": 25.6573,
-      "longitud": -100.4023,
-      "estado": "Nuevo León",
-      "direccion": "San Pedro Garza García, N.L.",
-      "referencia": "Sobre Av. Vasconcelos, cerca de Calzada San Pedro"
+      "direccion": "Corregidora 521 Nte., Centro, San Pedro Garza García, N.L., C.P. 66200",
+      "referencia": "Sobre la calle Corregidora, en el centro de San Pedro",
+      "horario": "Lunes a domingo, 24 horas"
     },
     {
       "id": 12,
       "nombre": "Cruz Roja Santa Catarina",
-      "telefono": "+528112345605",
-      "latitud": 25.6733,
-      "longitud": -100.458,
+      "telefono": "+528114771477",
+      "telefonoUnidad": "+528114771927",
+      "latitud": 25.695938,
+      "longitud": -100.467103,
       "estado": "Nuevo León",
-      "direccion": "Santa Catarina, N.L.",
-      "referencia": "Sobre Av. Manuel Ordóñez, cerca del centro"
-    },
-    {
-      "id": 6,
-      "nombre": "Cruz Roja Tijuana (prueba)",
-      "telefono": "+526600000006",
-      "latitud": 32.5149,
-      "longitud": -117.0382,
-      "estado": "Baja California"
+      "direccion": "Av. Luis Donaldo Colosio 150, Col. San Francisco, Santa Catarina, N.L., C.P. 66368",
+      "referencia": "Sobre Av. Luis Donaldo Colosio, en la colonia San Francisco",
+      "horario": "Lunes a viernes, 14:00 a 20:00; sábado, 8:00 a 20:00"
     }
   ]
 }

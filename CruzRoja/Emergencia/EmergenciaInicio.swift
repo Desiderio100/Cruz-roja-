@@ -45,7 +45,18 @@ struct EmergenciaInicio: View {
         .fullScreenCover(item: $abierta) { pantalla in
             switch pantalla {
             case .llamada(let sesion):
-                EmergencyCallView(session: sesion) { abierta = nil }
+                EmergencyCallView(
+                    session: sesion,
+                    endCall: { abierta = nil },
+                    llamarPorTelefono: {
+                        let destino = respaldo(ubicacion.coordenada)
+                        abierta = nil
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(600))
+                            abierta = destino
+                        }
+                    }
+                )
             case .respaldo(let centro, let punto):
                 RespaldoSinInternetView(centro: centro, punto: punto) { abierta = nil }
             }

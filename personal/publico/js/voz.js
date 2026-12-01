@@ -37,7 +37,7 @@
     else boton.textContent = "Pedir cámara";
     const textos = {
       apagada: "La cámara de la persona está apagada.",
-      esperando: "Se le pidió a la persona que active su cámara. Está esperando su respuesta.",
+      esperando: "Cámara solicitada.",
       activa: "La persona activó su cámara.",
       rechazada: "La persona no aceptó compartir su cámara.",
       sinpermiso: "La persona aceptó, pero su teléfono no dio acceso a la cámara.",
@@ -58,7 +58,7 @@
 
   function pintarEstadoDeLaLlamada() {
     if (!sala || sala.state !== "connected") return;
-    estado(personaPresente() ? "Conectado. Puede hablar con la persona." : "Esperando a que la persona se conecte.");
+    estado(personaPresente() ? "Conectado." : "Esperando a que la persona se conecte.");
     pintarCamara();
   }
 
@@ -152,7 +152,7 @@
       microfonoActivo = true;
     } catch (error) {
       microfonoActivo = false;
-      estado("No se pudo usar su micrófono. Permítalo en el navegador y recargue la página.");
+      estado("No se pudo usar su micrófono.");
     }
     pintarMicrofono();
   }

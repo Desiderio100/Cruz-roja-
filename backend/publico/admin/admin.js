@@ -123,7 +123,6 @@
     estado.yo = yo;
     $('vista-login').hidden = true;
     $('vista-app').hidden = false;
-    $('persona').textContent = `${yo.usuario} · ${yo.rol === 'administrativo' ? 'administrativo' : 'operador'}`;
 
     // Enlace al panel de llamadas y citas (otro sitio, con su propia entrada por matrícula).
     const enlacePanel = $('enlace-panel');
@@ -327,14 +326,8 @@
     const secciones = [resumen, entrega, envio, pago];
     if (p.puede_reembolsar) {
       secciones.push(seccion('Reembolso',
-        el('p', { clase: 'nota', texto: 'Devuelve el total del pedido (incluido el envío) a la tarjeta del cliente.' }),
         el('div', {}, el('button', { id: 'boton-reembolsar', clase: 'boton boton--peligro', type: 'button',
           onclick: () => pedirReembolso(p) }, 'Reembolsar pedido…'))));
-    } else if (pagado) {
-      const razon = estado.yo.rol !== 'administrativo'
-        ? 'Solo una cuenta administrativa puede hacer reembolsos.'
-        : 'Los pagos con Stripe están apagados en el servidor, por eso no se puede reembolsar.';
-      secciones.push(seccion('Reembolso', el('p', { clase: 'nota', texto: razon })));
     }
 
     // Historial
@@ -360,11 +353,11 @@
       ['Enviado', p.enviado_en ? formatear(fechaLarga, p.enviado_en) : null],
       ['Entregado', p.entregado_en ? formatear(fechaLarga, p.entregado_en) : null]);
 
-    if (p.estado === 'reembolsado') return [pasos, fechas, el('p', { clase: 'nota', texto: 'El pedido fue reembolsado: ya no se puede cambiar su envío.' })];
-    if (p.estado !== 'pagado') return [el('p', { clase: 'nota', texto: 'El envío se maneja cuando el pedido ya está pagado.' })];
+    if (p.estado === 'reembolsado') return [pasos, fechas];
+    if (p.estado !== 'pagado') return [pasos];
 
     const siguientes = ['preparando', 'enviado', 'entregado'].filter((e) => ENVIOS.indexOf(e) > actual);
-    if (siguientes.length === 0) return [pasos, fechas, el('p', { clase: 'nota', texto: 'El pedido ya fue entregado.' })];
+    if (siguientes.length === 0) return [pasos, fechas];
 
     const select = el('select', { id: 'envio-estado', name: 'estado_envio' },
       siguientes.map((e) => el('option', { value: e, texto: ETIQUETA_ENVIO[e] })));
@@ -397,12 +390,10 @@
     boton);
 
     // Estando "enviado", además de «Entregado» solo tiene sentido corregir la guía.
-    let ayudaGuia = null;
     if (p.estado_envio === 'enviado') {
       select.append(el('option', { value: 'enviado', texto: 'Enviado (corregir guía)' }));
-      ayudaGuia = el('p', { clase: 'nota', texto: 'Para corregir la guía, elige «Enviado (corregir guía)» y escribe la nueva.' });
     }
-    return [pasos, fechas, formulario, error, ayudaGuia];
+    return [pasos, fechas, formulario, error];
   }
 
   // ───────── Reembolso ─────────

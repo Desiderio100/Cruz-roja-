@@ -13,6 +13,8 @@ API única: una carpeta de rutas por pantalla (`src/rutas/`). La app de iPhone n
 | `POST/PATCH /api/llamadas…` | Emergencia y llamada | `src/rutas/llamadas.js` |
 | `POST /api/registro/codigo`, `POST /api/registro/verificar` | Registro con SMS (HU01) | `src/rutas/registro.js`, `src/sms.js` |
 | `POST /api/consentimientos` | Permisos (HU01) | `src/rutas/consentimientos.js` |
+| `GET /api/delegaciones`, `GET /api/delegaciones/cercana` | Centro más cercano (HU11) | `src/rutas/delegaciones.js` |
+| `GET /api/cursos`, `POST /api/cursos/:id/inscripcion`, `GET /api/cursos/inscripciones`, `POST /api/cursos/inscripciones/:id/cancelar` | Capacitación (HU14). Necesita `db/13_capacitacion.sql` | `src/rutas/cursos.js` |
 | `GET /salud`, `GET /img/…` | Revisión y fotos de productos | `src/server.js` |
 
 ## Correrlo en tu Mac (primera vez)

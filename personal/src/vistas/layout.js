@@ -1,7 +1,6 @@
 import { esc } from './util.js';
 
-export function layout({ titulo, seccion, usuario, token, cuerpo, scripts = [] }) {
-  const rol = usuario.rol === 'operador' ? 'Operador' : 'Personal administrativo';
+export function layout({ titulo, token, cuerpo, scripts = [] }) {
   return `<!doctype html>
 <html lang="es-MX">
 <head>
@@ -13,9 +12,8 @@ export function layout({ titulo, seccion, usuario, token, cuerpo, scripts = [] }
 </head>
 <body>
   <header class="barra">
-    <div class="marca">Cruz Roja Mexicana <span>${esc(seccion)}</span></div>
+    <div class="marca">Cruz Roja Mexicana</div>
     <div class="usuario">
-      <span>${esc(rol)}, ${esc(usuario.delegacion)}</span>
       <form action="/Acceso/Salir" method="post">
         <input type="hidden" name="_token" value="${esc(token)}">
         <button type="submit" class="boton boton-chico">Cerrar sesión</button>
@@ -42,7 +40,7 @@ export function layoutAcceso({ titulo, cuerpo, scripts = [] }) {
 </head>
 <body>
   <header class="barra">
-    <div class="marca">Cruz Roja Mexicana <span>Personal</span></div>
+    <div class="marca">Cruz Roja Mexicana</div>
   </header>
 
 ${cuerpo}

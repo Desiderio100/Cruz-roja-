@@ -1,18 +1,14 @@
 import { layout } from './layout.js';
 
-export function paginaLlamadas({ usuario, token, perdidasHoras }) {
+export function paginaLlamadas({ usuario, token }) {
   const cuerpo = `<main class="pagina">
   <div id="sin-llamada" hidden>
-    <h1 class="titulo">Llamadas</h1>
-    <section class="panel sin-llamada" aria-labelledby="titulo-vacio">
-      <div class="panel-cabecera">
-        <h2 id="titulo-vacio">No hay llamadas esperando</h2>
-      </div>
-      <div class="panel-cuerpo">
-        <p>Esta pantalla busca llamadas nuevas cada 2 segundos. Cuando entre una, se abre sola con su ficha.</p>
-        <p>Si la persona cuelga antes de que usted conteste, la llamada aparece en perdidas.</p>
-      </div>
-    </section>
+    <div class="titulo-fila">
+      <h1 class="titulo">Llamadas</h1>
+      <a class="boton" href="/Fichas/Nueva">Nueva ficha</a>
+    </div>
+
+    <p class="aviso-entrantes" id="entrantes-aviso" role="alert"></p>
   </div>
 
   <div id="con-llamada" hidden>
@@ -24,7 +20,6 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
       <section class="panel" aria-labelledby="titulo-ficha">
         <div class="panel-cabecera">
           <h2 id="titulo-ficha">Ficha de emergencia</h2>
-          <p>La IA llena los campos mientras la persona habla. Revise cada dato antes de guardar.</p>
         </div>
         <form class="panel-cuerpo" id="ficha" novalidate></form>
       </section>
@@ -46,7 +41,6 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
               <button type="button" class="boton" id="voz-microfono">Silenciar micrófono</button>
               <button type="button" class="boton boton-primario" id="voz-camara" disabled>Pedir cámara</button>
             </div>
-            <p class="nota-camara">Usted no muestra su cámara. Solo la persona puede compartir la suya, y únicamente si acepta.</p>
             <div id="voz-audio" hidden></div>
           </div>
         </section>
@@ -64,7 +58,6 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
         <section class="panel" aria-labelledby="titulo-transcripcion">
           <div class="panel-cabecera">
             <h2 id="titulo-transcripcion">Transcripción</h2>
-            <p>Generada por IA en el teléfono de la persona.</p>
           </div>
           <div class="panel-cuerpo">
             <ol class="transcripcion" id="transcripcion" role="log" aria-live="polite"></ol>
@@ -74,13 +67,22 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
     </div>
   </div>
 
-  <section class="panel bloque-perdidas" aria-labelledby="titulo-perdidas">
-    <div class="panel-cabecera">
-      <h2 id="titulo-perdidas">Llamadas perdidas</h2>
-      <p>De las últimas ${perdidasHoras} horas en su delegación.</p>
+  <div class="bloque-pestanas">
+    <div class="pestanas" role="tablist" aria-label="Llamadas">
+      <button type="button" class="pestana" role="tab" id="pestana-entrantes" aria-selected="true" aria-controls="panel-entrantes">Entrantes<span class="contador-pestana" id="contador-entrantes" hidden></span></button>
+      <button type="button" class="pestana" role="tab" id="pestana-historial" aria-selected="false" aria-controls="panel-historial" tabindex="-1">Historial</button>
+      <button type="button" class="pestana" role="tab" id="pestana-fichas" aria-selected="false" aria-controls="panel-fichas" tabindex="-1">Fichas</button>
     </div>
-    <div id="perdidas"></div>
-  </section>
+    <section class="panel" role="tabpanel" id="panel-entrantes" aria-labelledby="pestana-entrantes">
+      <div id="llamadas-entrantes"></div>
+    </section>
+    <section class="panel" role="tabpanel" id="panel-historial" aria-labelledby="pestana-historial" hidden>
+      <div id="llamadas-historial"></div>
+    </section>
+    <section class="panel" role="tabpanel" id="panel-fichas" aria-labelledby="pestana-fichas" hidden>
+      <div id="llamadas-fichas"></div>
+    </section>
+  </div>
 </main>
 
 <footer class="acciones" id="acciones" hidden>
@@ -96,7 +98,6 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
   <form method="dialog">
     <div class="dialogo-cuerpo">
       <h2 id="dialogo-finalizar-titulo">Finalizar llamada</h2>
-      <p>La llamada se cierra y esta pantalla pasa a la siguiente llamada en espera.</p>
       <p id="dialogo-finalizar-aviso"></p>
     </div>
     <div class="dialogo-pie">
@@ -105,5 +106,5 @@ export function paginaLlamadas({ usuario, token, perdidasHoras }) {
     </div>
   </form>
 </dialog>`;
-  return layout({ titulo: 'Llamadas', seccion: 'Llamadas', usuario, token, cuerpo, scripts: ['/js/livekit-client.umd.js', '/js/voz.js', '/js/llamadas.js'] });
+  return layout({ titulo: 'Llamadas', token, cuerpo, scripts: ['/js/livekit-client.umd.js', '/js/voz.js', '/js/llamadas.js'] });
 }

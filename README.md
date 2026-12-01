@@ -55,7 +55,7 @@ Para un iPhone real: en `Configuracion.swift` cambia `localhost` por la IP de tu
 
 **Sitio de administración de pedidos** (para el personal de Cruz Roja): el mismo servidor sirve una página web en `http://localhost:3000/admin/` donde cada persona entra con su usuario y contraseña, ve y filtra los pedidos, marca el envío y reembolsa por Stripe. Se enciende con `ADMIN_SESION_SECRETO` en `backend/.env`, las cuentas se crean con `npm run crear:personal` y la base necesita `db/09_pedidos_admin.sql`. Pasos y reglas en [`PAGOS_STRIPE.md`](PAGOS_STRIPE.md) (paso 8 y sección 3).
 
-**Panel del personal: llamadas y citas** (RF31 a RF33, carpeta `personal/`): otro sitio web, aparte, para el CECOM. El **operador** ve la llamada entrante de su delegación con la ficha (editable), la ubicación, la transcripción y las llamadas perdidas; el **administrativo** ve las citas del día por especialista y puede posponerlas. Se entra con **matrícula** (25 letras y números; en la base solo se guarda su huella SHA-256). Usa la misma base de datos y no comparte código ni sesión con el backend:
+**Panel del personal: llamadas y citas** (RF31 a RF33, carpeta `personal/`): otro sitio web, aparte, para el CECOM. El **operador** ve la llamada entrante de su delegación con la ficha (editable), la ubicación, la transcripción y el historial de llamadas (contestadas y perdidas); el **administrativo** ve las citas del día por especialista y puede posponerlas. Se entra con **matrícula** (25 letras y números; en la base solo se guarda su huella SHA-256). Usa la misma base de datos y no comparte código ni sesión con el backend:
 
 ```bash
 cd personal
@@ -88,6 +88,7 @@ CruzRoja/
 │   ├── AvisoSinInternet.swift  ← franja "Sin internet · …" para cualquier pantalla
 │   └── Telefono.swift          ← para hacer llamadas
 ├── Registro/                   ← HU01: Crea tu cuenta, verificación SMS, Permisos, Mi perfil
+├── FichaMedica/                ← Ficha médica digital (opcional): Modelo/, Datos/, VistaModelo/, Vistas/
 ├── CentroCercano/              ← Centro más cercano (Desiderio)
 ├── Capacitacion/               ← Capacitación: cursos + "Aprende" (Desiderio)
 ├── Citas/                      ← Agenda de citas, Mis citas, Cancelar (Luis)
@@ -214,11 +215,12 @@ Link("Llamar", destination: Telefono.url(numero))
 **Configuración inicial (HU01)**. La primera vez que se abre la app:
 1. *Crea tu cuenta*: nombre y celular → *Continuar* manda un código de 6 dígitos por SMS.
 2. *Verifica tu número*: el código vence en 5 minutos; se puede reenviar cada 60 s; 5 intentos fallidos lo invalidan. Si es correcto, el servidor guarda el teléfono verificado en el dispositivo (tabla `dispositivo`).
-3. *Permisos*: ubicación, micrófono, cámara y notificaciones. Cada respuesta se guarda en la tabla `consentimiento` con la versión vigente del aviso de privacidad.
+3. *Tu ficha médica* (opcional, solo después de verificar el número): ver abajo.
+4. *Permisos*: ubicación, micrófono, cámara y notificaciones. Cada respuesta se guarda en la tabla `consentimiento` con la versión vigente del aviso de privacidad.
 
 Todo es opcional: *Omitir por ahora* entra sin cuenta y la emergencia funciona igual. El nombre se queda solo en el iPhone (en el Llavero). Si el servidor no responde, la app sigue.
 
-**Centro más cercano** (HU11): arriba, **Tu delegación**: la delegación que te corresponde por tu ubicación y el número de su CECOM, con *Llamar a mi delegación*. Sale de la tabla `delegacion` (`GET /api/delegaciones`) y la app guarda el directorio en el teléfono; solo lo vuelve a bajar completo si cambió su versión (`directorio_meta`). Si te mueves a otra zona, la delegación cambia sola y avisa cuál tenías antes (con 2 km de margen para no brincar en la frontera). Sin internet usa el directorio guardado y lo dice; si nunca hubo internet, usa `delegaciones.json`, que va dentro de la app. El respaldo telefónico de Emergencia marca a esta misma delegación. Para presentar: *Simular que estás en otra ciudad*.
+**Centro más cercano** (HU11): arriba, **Tu delegación**: la delegación que te corresponde por tu ubicación, su línea de urgencias 24 h (*Llamar a mi delegación*), su horario y el teléfono de la unidad. Sale de la tabla `delegacion` (`GET /api/delegaciones`) y la app guarda el directorio en el teléfono; solo lo vuelve a bajar completo si cambió su versión (`directorio_meta`). Si te mueves a otra zona, la delegación cambia sola y avisa cuál tenías antes (con 2 km de margen para no brincar en la frontera). Sin internet usa el directorio guardado y lo dice; si nunca hubo internet, usa `delegaciones.json`, que va dentro de la app. El respaldo telefónico de Emergencia marca a esta misma delegación. Para presentar: *Simular que estás en otra ciudad*.
 
 Después, mapa satelital con todos los centros (el más cercano en rojo); tu centro más cercano con dirección, referencia ("Sobre Av. …"), una **flecha con km y sentido** ("a 2.3 km · adelante a la derecha") y si **te estás acercando o alejando**; *Cómo llegar* (Apple Maps, Google Maps o Waze); y la lista de todos los centros del más cercano al más lejano.
 
@@ -226,8 +228,16 @@ Sin internet: la lista, los km, la flecha y la referencia siguen funcionando (so
 
 Para presentar: el interruptor **Simular recorrido por Monterrey** mueve tu ubicación poco a poco, como en carro. Para probar sin internet en el simulador, apaga el Wi-Fi de la Mac.
 
+**Ficha médica digital** (`FichaMedica/`). Información para los paramédicos, **toda opcional**: solo el nombre y el celular siguen siendo obligatorios para crear la cuenta.
+- Asistente de 8 pasos (personal, datos médicos, condiciones, medicamentos, alergias, contactos de emergencia, información adicional y privacidad) con barra de avance, porcentaje completado, *Regresar*, *Continuar*, *Omitir esta sección* y *Omitir por ahora* (entra directo a la app). Se ofrece una vez después de crear la cuenta; quien ya usaba la app no lo ve y la llena cuando quiera desde *Mi perfil › Mi ficha médica*.
+- *Mi ficha médica* resalta nombre y edad, tipo de sangre, alergias graves, condiciones, medicamentos y contactos, con la fecha de la última actualización, editar por sección y borrar toda la ficha. Distingue **no proporcionado**, **no lo sabe** y **ninguna**.
+- Se guarda **solo en el iPhone** (SwiftData, en `Application Support/FichaMedica/`), cifrada por iOS, sin respaldo ni sincronización con iCloud, y funciona sin internet. Face ID (o el código del iPhone) la protege si la persona lo activa. Nombre y teléfono siguen en `Perfil` (Llavero).
+- **No sale del teléfono.** El consentimiento explícito para que el personal de Cruz Roja la vea en una emergencia queda guardado con su fecha (`FichaMedica.compartirConPersonal`); cualquier envío futuro al servidor debe revisarlo, junto con el aviso de privacidad (RNF08).
+- Es información proporcionada por la persona, no verificada clínicamente. **La emergencia nunca depende de la ficha**: si la base de la ficha no abre, la app usa una en memoria y sigue.
+- Pruebas: `CruzRojaTests/FichaMedicaTests.swift` (datos inventados).
+
 **Capacitación**. Dos pestañas:
-- *Cursos*: **Mis inscripciones** (con folio) arriba y los próximos cursos con fecha y lugares. Inscripción con folio de confirmación (nombre y celular ya vienen llenos si te registraste); si está lleno no deja inscribirse. Los cursos salen de la tabla `curso` (`GET /api/cursos`) y se guardan en el teléfono para verlos sin internet. Al inscribirte, el servidor aparta el lugar dentro de una transacción (`POST /api/cursos/:id/inscripcion`): si alguien más ganó el último lugar, avisa que el curso se llenó. Un mismo celular no puede inscribirse dos veces al mismo curso. Los cursos de prueba (con duración, costo y uno lleno) se cargan con `db/12_cursos_y_centros.sql` (`npm run db:correr -- ../db/12_cursos_y_centros.sql` en `backend/`).
+- *Cursos*: **Mis inscripciones** (con folio) arriba y los próximos cursos con fecha y lugares. Inscripción con folio de confirmación (nombre y celular ya vienen llenos si te registraste); si está lleno no deja inscribirse. Los cursos salen de la tabla `curso` (`GET /api/cursos`) y se guardan en el teléfono para verlos sin internet. Al inscribirte, el servidor aparta el lugar dentro de una transacción (`POST /api/cursos/:id/inscripcion`): si alguien más ganó el último lugar, avisa que el curso se llenó. Un mismo celular no puede inscribirse dos veces al mismo curso. Los cursos los da de alta el personal de Cruz Roja desde la base con `db/15_agregar_cursos.sql` (hora de Monterrey); `SELECT * FROM curso_resumen` muestra inscritos y lugares, y `curso_inscritos` quién se inscribió (ver `db/LEEME.md`). La base cuida el cupo (también si alguien inserta a mano), da el folio `CAP-000001` y una inscripción cancelada libera su lugar (`POST /api/cursos/inscripciones/:id/cancelar`).
 - *Aprende*: lo básico que todos deberíamos saber (pedir ayuda, RCP, atragantamiento, hemorragias, posición lateral, quemaduras) con los pasos siempre abiertos y un video de YouTube por tema. Para cambiar un video, edita `videoID` en `Tema.swift`.
 
 | Capacitación | Con internet | Sin internet |
@@ -244,16 +254,21 @@ Para presentar: el interruptor **Simular recorrido por Monterrey** mueve tu ubic
 
 **Emergencia**: el botón rojo de la pantalla principal toma tu ubicación (`Ubicacion`), la manda al backend y este elige la delegación activa más cercana (función `distancia_km` de la base), crea la llamada y su ficha, y la app abre la pantalla de llamada. Si hay nombre y teléfono guardados (`Perfil`), también se envían. **La pantalla de llamada todavía es maqueta**: registra la llamada en la base, pero no hay audio ni video reales.
 
-**Respaldo sin internet**: si no hay internet, el servidor no responde o la ubicación está negada, el botón de Emergencia abre *Llamada por teléfono*: la delegación de tu zona (del directorio guardado en el teléfono), su número y tus coordenadas GPS para dictárselas al operador. Mientras `Configuracion.directorioDePrueba` sea `true`, el botón **Llamar no marca** (los números son inventados).
+**Respaldo sin internet**: si no hay internet, el servidor no responde o la ubicación está negada, el botón de Emergencia abre *Llamada por teléfono*: la delegación de tu zona (del directorio guardado en el teléfono), su línea de urgencias 24 h, un botón al 911 y tus coordenadas GPS para dictárselas al operador. **Los números son reales**: en compilaciones Debug la app pregunta antes de marcar (`Configuracion.confirmarAntesDeMarcar`); en la versión publicada marca directo.
 
 **Donar**: abre el sitio oficial de Cruz Roja Mexicana (`Configuracion.urlDonar`).
 
-## Datos de prueba
+## Directorio real y datos de prueba
 
-El directorio de delegaciones de la base (`db/02` y `db/12`) trae **nombres, coordenadas y teléfonos inventados**. Cambiarlos por
-el directorio oficial de Cruz Roja antes de probar con usuarios, y solo entonces poner
-`Configuracion.directorioDePrueba = false`. No marquen esos números desde un iPhone real.
-Lo mismo con los datos de `db/02_datos_prueba.sql` (y su copia en `CentroCercano/delegaciones.json`) y los enlaces de compra (`tienda.ejemplo.invalid`).
+El directorio de delegaciones es el **oficial** de Cruz Roja Nuevo León: 6 unidades, cargadas con
+`db/14_directorio_nuevo_leon.sql` (fuente: [cruzrojanuevoleon.org/contacto](https://cruzrojanuevoleon.org/contacto),
+26/nov/2026; coordenadas de OpenStreetMap). `telefono` es la línea de urgencias 24 h (81 1477 1477
+en el área metropolitana) y `telefono_unidad` el de cada unidad en su horario. Las delegaciones
+inventadas de `db/02` y `db/12` quedan desactivadas. **Los números son reales: no los marquen para
+probar.** `CentroCercano/delegaciones.json` es la copia que trae la app (ver `db/LEEME.md` para
+regenerarla). Los teléfonos de Linares no coinciden entre páginas del sitio oficial: confirmarlos.
+
+Siguen siendo ficticios los especialistas y productos de `db/02_datos_prueba.sql` y los enlaces de compra (`tienda.ejemplo.invalid`).
 
 ## Reglas de seguridad
 
@@ -276,9 +291,9 @@ Luego abre el pull request en GitHub y, cuando el equipo lo revise, se une a `ma
 
 ## Pendientes conocidos
 
-- Las rutinas SQL de citas y dispositivos (`dispositivo_registrar`, `citas_del_dispositivo`, `cita_agendar`, `cita_cancelar`, `cita_reprogramar`) existen en Aiven pero **no** están en `db/`. Luis debe exportarlas a `db/07_citas_rutinas.sql`.
+- `db/` reconstruye exactamente la base de Aiven (comprobado el 26/nov/2026 comparando tablas, columnas, índices, reglas, rutinas, disparadores y vistas). **Regla:** los cambios de estructura o de rutinas se hacen en `db/` y después se corren en Aiven, nunca solo en Aiven. En Aiven quedó un procedimiento temporal olvidado, `zz_quitar_permisos`; se puede borrar.
 - Todos los centros (mapa, lista, *Tu delegación*, respaldo de Emergencia, Siri y el chat) salen de la tabla `delegacion` por `/api/delegaciones`; la app guarda el directorio en el teléfono. Citas sigue con una delegación fija (`Configuracion.delegacionId`); podría tomar `DirectorioDelegaciones.actual` cuando todas las delegaciones tengan especialistas.
-- Con los centros de `db/12` en la base, Emergencia manda cada llamada al centro activo más cercano. El panel del personal solo ve las llamadas de la delegación de cada operador: hay que dar de alta operadores en esos centros o desactivar los que no atiendan llamadas (`UPDATE delegacion SET activa = 0 ...`).
+- Emergencia manda cada llamada a la delegación activa más cercana y el panel del personal solo ve las de la delegación de cada operador. En Aiven las cuentas del panel están en la Sede Alfonso Reyes (id 2), a donde llegan las llamadas del centro y sur de Monterrey; para que las otras unidades reciban las suyas hay que darles operadores.
 - Emergencia: nadie la protege contra llamadas falsas (solo el límite de 60 peticiones por minuto por IP). Es una decisión de seguridad pendiente.
 - Registro: con Twilio Verify, Twilio guarda y revisa el código; con `SMS_MODO=consola` los códigos viven en la memoria del servidor (si se reinicia, hay que pedir otro). La cuenta de Twilio es de prueba: solo llegan SMS a los celulares autorizados en ella. Falta probar el registro completo desde la app con Twilio Verify.
 - Las fotos de productos se sirven por `http://localhost` (solo desarrollo): en producción deben estar en una dirección `https://`.

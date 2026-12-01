@@ -45,6 +45,7 @@ final class LlamadaEnVivo {
     private(set) var operadorPresente = false
     private(set) var camaraLocal: LocalVideoTrack?
     private(set) var camaraActiva = false
+    private(set) var camaraAutorizada = false
     var camaraNegada = false
     private(set) var microfonoActivo = true
     private(set) var microfonoDenegado = false
@@ -126,6 +127,13 @@ final class LlamadaEnVivo {
 
     func aceptarCamara() async {
         solicitudDeCamara = false
+        let encendida = await encenderCamara()
+        camaraAutorizada = encendida
+        await enviar(["tipo": "camara", "estado": encendida ? "aceptada" : "sin_permiso"])
+        if !encendida { camaraNegada = true }
+    }
+
+    func encenderCamara() async -> Bool {
         do {
             let publicacion = try await sala.localParticipant.setCamera(
                 enabled: true,
@@ -133,15 +141,13 @@ final class LlamadaEnVivo {
             )
             camaraLocal = publicacion?.track as? LocalVideoTrack
             camaraActiva = camaraLocal != nil
-            await enviar(["tipo": "camara", "estado": camaraActiva ? "aceptada" : "sin_permiso"])
             if camaraActiva {
                 try? await EmergencyAPI.shared.updateCall(id: llamadaId, videoAccepted: true)
-            } else {
-                camaraNegada = true
             }
+            return camaraActiva
         } catch {
             camaraNegada = true
-            await enviar(["tipo": "camara", "estado": "sin_permiso"])
+            return false
         }
     }
 

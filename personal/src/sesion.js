@@ -78,14 +78,14 @@ export function inicioDelRol(usuario) {
   return usuario?.rol === 'operador' ? '/Llamadas' : '/Citas';
 }
 
-export function requiereRol(rol) {
+export function requiereRol(...roles) {
   return (req, res, next) => {
     const usuario = req.session?.usuario;
     if (!usuario) {
       if (esDeScript(req)) return res.status(401).json({ error: 'Sesión no iniciada' });
       return res.redirect('/Acceso');
     }
-    if (usuario.rol !== rol) {
+    if (!roles.includes(usuario.rol)) {
       if (esDeScript(req)) return res.status(403).json({ error: 'Sin permiso' });
       return res.redirect(inicioDelRol(usuario));
     }

@@ -1,6 +1,32 @@
 import { llamar } from './db.js';
 import { booleano, entero, numero, texto } from './formato.js';
 
+function llamadaDeFila(f) {
+  return {
+    id: texto(f.llamada_id),
+    estado: texto(f.estado),
+    canal: texto(f.canal),
+    inicio: f.inicio,
+    delegacion: texto(f.delegacion),
+    telefono: texto(f.solicitante_telefono),
+    telefonoVerificado: booleano(f.telefono_verificado),
+    latitud: numero(f.latitud),
+    longitud: numero(f.longitud),
+    precisionM: numero(f.precision_m),
+    ficha: {
+      nombre: texto(f.nombre),
+      celular: texto(f.celular),
+      motivo: texto(f.motivo),
+      lesionados: entero(f.num_lesionados),
+      lesionPrincipal: texto(f.lesion_principal),
+      lugar: texto(f.lugar),
+      ubicacion: texto(f.ubicacion),
+      comentarios: texto(f.comentarios),
+    },
+    editadaPorOperador: f.editado_por !== null && f.editado_por !== undefined,
+  };
+}
+
 export function crearRepositorio(pool) {
   return {
     async acceso(huella, origen, maximo, bloqueoMinutos) {
@@ -18,33 +44,25 @@ export function crearRepositorio(pool) {
       };
     },
 
-    async abrirSiguiente(personalId) {
-      const filas = await llamar(pool, 'llamada_abrir_siguiente', [personalId]);
-      const f = filas[0];
-      if (!f) return null;
-      return {
+    async actual(personalId) {
+      const filas = await llamar(pool, 'llamada_actual', [personalId]);
+      return filas[0] ? llamadaDeFila(filas[0]) : null;
+    },
+
+    async entrantes(personalId) {
+      const filas = await llamar(pool, 'llamadas_entrantes_listar', [personalId]);
+      return filas.map((f) => ({
         id: texto(f.llamada_id),
-        estado: texto(f.estado),
-        canal: texto(f.canal),
         inicio: f.inicio,
-        delegacion: texto(f.delegacion),
+        nombre: texto(f.solicitante_nombre),
         telefono: texto(f.solicitante_telefono),
-        telefonoVerificado: booleano(f.telefono_verificado),
-        latitud: numero(f.latitud),
-        longitud: numero(f.longitud),
-        precisionM: numero(f.precision_m),
-        ficha: {
-          nombre: texto(f.nombre),
-          celular: texto(f.celular),
-          motivo: texto(f.motivo),
-          lesionados: entero(f.num_lesionados),
-          lesionPrincipal: texto(f.lesion_principal),
-          lugar: texto(f.lugar),
-          ubicacion: texto(f.ubicacion),
-          comentarios: texto(f.comentarios),
-        },
-        editadaPorOperador: f.editado_por !== null && f.editado_por !== undefined,
-      };
+        verificado: booleano(f.telefono_verificado),
+      }));
+    },
+
+    async contestar(personalId, llamadaId) {
+      const filas = await llamar(pool, 'llamada_contestar', [personalId, llamadaId]);
+      return filas[0] ? llamadaDeFila(filas[0]) : null;
     },
 
     async llamadaEsDelOperador(personalId, llamadaId) {
@@ -81,15 +99,74 @@ export function crearRepositorio(pool) {
       await llamar(pool, 'llamada_finalizar', [personalId, llamadaId]);
     },
 
-    async perdidas(personalId, horas) {
-      const filas = await llamar(pool, 'llamadas_perdidas_listar', [personalId, horas]);
+    async historial(personalId, limite) {
+      const filas = await llamar(pool, 'llamadas_historial_listar', [personalId, limite]);
       return filas.map((f) => ({
         id: texto(f.llamada_id),
         inicio: f.inicio,
         nombre: texto(f.solicitante_nombre),
         telefono: texto(f.solicitante_telefono),
-        verificado: booleano(f.telefono_verificado),
+        resultado: texto(f.resultado),
       }));
+    },
+
+    async crearFicha(personalId, ficha) {
+      const filas = await llamar(pool, 'ficha_crear', [
+        personalId,
+        ficha.nombre,
+        ficha.celular,
+        ficha.motivo,
+        ficha.lesionados,
+        ficha.lesionPrincipal,
+        ficha.lugar,
+        ficha.ubicacion,
+        ficha.comentarios,
+      ]);
+      return texto(filas[0]?.ficha_id);
+    },
+
+    async fichas(personalId, limite) {
+      const filas = await llamar(pool, 'fichas_listar', [personalId, limite]);
+      return filas.map((f) => ({
+        id: texto(f.ficha_id),
+        creada: f.creada,
+        nombre: texto(f.nombre),
+        celular: texto(f.celular),
+        motivo: texto(f.motivo),
+      }));
+    },
+
+    async ficha(personalId, fichaId) {
+      const filas = await llamar(pool, 'ficha_leer', [personalId, fichaId]);
+      const f = filas[0];
+      if (!f) return null;
+      return {
+        id: texto(f.ficha_id),
+        creada: f.creada,
+        nombre: texto(f.nombre),
+        celular: texto(f.celular),
+        motivo: texto(f.motivo),
+        lesionados: entero(f.num_lesionados),
+        lesionPrincipal: texto(f.lesion_principal),
+        lugar: texto(f.lugar),
+        ubicacion: texto(f.ubicacion),
+        comentarios: texto(f.comentarios),
+      };
+    },
+
+    async actualizarFicha(personalId, fichaId, ficha) {
+      await llamar(pool, 'ficha_actualizar', [
+        personalId,
+        fichaId,
+        ficha.nombre,
+        ficha.celular,
+        ficha.motivo,
+        ficha.lesionados,
+        ficha.lesionPrincipal,
+        ficha.lugar,
+        ficha.ubicacion,
+        ficha.comentarios,
+      ]);
     },
 
     async citasDelDia(personalId, fecha, zona) {

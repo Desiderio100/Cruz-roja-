@@ -2,19 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { llamar } from '../db.js';
 import { ErrorHttp } from '../errores.js';
 
 /**
  * HU14 — Inscripción a capacitación (RF29).   Dueño: Desiderio
- *   GET  /api/cursos                     próximos cursos con fecha, sede y lugares disponibles
- *   POST /api/cursos/:id/inscripcion     aparta un lugar y devuelve el folio de confirmación
- *   GET  /api/cursos/inscripciones       inscripciones hechas desde este dispositivo
+ *   GET  /api/cursos                                próximos cursos con fecha, sede y lugares disponibles
+ *   POST /api/cursos/:id/inscripcion                aparta un lugar y devuelve el folio de confirmación
+ *   GET  /api/cursos/inscripciones                  inscripciones vigentes hechas desde este dispositivo
+ *   POST /api/cursos/inscripciones/:id/cancelar     cancela una inscripción propia y libera el lugar
  *
+ * Necesita db/13_capacitacion.sql. Los cursos los da de alta el personal desde la base
+ * (db/15_agregar_cursos.sql); aquí solo se leen.
  * El cupo se comprueba dentro de una transacción con el curso bloqueado (SELECT ... FOR UPDATE),
- * así dos personas no pueden quedarse con el último lugar. Un mismo celular no puede inscribirse
- * dos veces al mismo curso (llave única curso_id + telefono).
+ * así dos personas no pueden quedarse con el último lugar; además la base lo vuelve a revisar
+ * (disparador inscripcion_antes_de_insertar), también para quien inserte a mano. Solo cuentan
+ * las inscripciones confirmadas: una cancelada libera su lugar. Un mismo celular no puede tener
+ * dos inscripciones confirmadas al mismo curso. El folio (CAP-000001) lo asigna la base.
  * El header X-Dispositivo-Id es opcional al inscribirse; si llega, la inscripción queda ligada al
- * dispositivo para poder consultarla después.
+ * dispositivo para poder consultarla y cancelarla después.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,53 +43,67 @@ function dispositivoOpcional(req) {
   return UUID.test(id) ? id : null;
 }
 
-/** Folio corto para mostrar: "CR-1A2B3C4D". */
-function folioDe(id) {
-  return 'CR-' + id.replace(/-/g, '').slice(0, 8).toUpperCase();
+/** 240 → "4 horas"; 90 → "1 hora 30 min"; 45 → "45 min" (el texto que muestra la app). */
+export function textoDuracion(minutos) {
+  if (!minutos) return null;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  const textoHoras = horas === 1 ? '1 hora' : `${horas} horas`;
+  if (horas === 0) return `${resto} min`;
+  return resto === 0 ? textoHoras : `${textoHoras} ${resto} min`;
 }
 
-export function rutasCursos(pool) {
+/** @param {{ limitePorMinuto?: number }} [opciones] las pruebas suben el límite. */
+export function rutasCursos(pool, { limitePorMinuto = 10 } = {}) {
   const router = Router();
 
-  // Cada inscripción escribe en la base: límite más estricto que el general.
-  const limiteInscripciones = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false });
+  // Cada inscripción o cancelación escribe en la base: límite más estricto que el general.
+  const limiteInscripciones = rateLimit({ windowMs: 60_000, limit: limitePorMinuto, standardHeaders: 'draft-7', legacyHeaders: false });
 
   router.get('/', async (_req, res) => {
-    // duracion y costo_mxn llegan con db/12_cursos_y_centros.sql; sin ese script se omiten.
-    const consulta = (extra) => pool.query(
-      `SELECT c.id, c.titulo, c.descripcion, c.inicio, c.cupo, ${extra}
-              COUNT(i.id) AS inscritos, d.id AS delegacion_id, d.nombre AS sede
+    const [filas] = await pool.query(
+      `SELECT c.id, c.titulo, c.descripcion, c.inicio, c.cupo, c.duracion_min, c.costo_mxn,
+              (SELECT COUNT(*) FROM inscripcion_curso i
+                WHERE i.curso_id = c.id AND i.estado = 'confirmada') AS inscritos,
+              d.id AS delegacion_id, d.nombre AS sede, COALESCE(c.lugar, d.direccion) AS direccion
          FROM curso c
          JOIN delegacion d ON d.id = c.delegacion_id
-         LEFT JOIN inscripcion_curso i ON i.curso_id = c.id
         WHERE c.activo = 1 AND c.inicio > UTC_TIMESTAMP(3)
-        GROUP BY c.id
         ORDER BY c.inicio, c.id`
     );
-    let filas;
-    try {
-      [filas] = await consulta('c.duracion, c.costo_mxn,');
-    } catch (error) {
-      if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
-      [filas] = await consulta('');
-    }
     res.set('Cache-Control', 'no-cache');
-    res.json({ cursos: filas.map((c) => ({ ...c, inscritos: Number(c.inscritos) })) });
+    res.json({
+      cursos: filas.map(({ duracion_min: minutos, ...c }) => ({
+        ...c,
+        duracion: textoDuracion(minutos),
+        inscritos: Number(c.inscritos),
+      })),
+    });
   });
 
   router.get('/inscripciones', async (req, res) => {
     const dispositivo = dispositivoOpcional(req);
     if (!dispositivo) throw new ErrorHttp(401, 'falta el dispositivo');
+    // Solo las confirmadas: una cancelada (por la persona o por el personal) ya no aparta lugar.
     const [filas] = await pool.query(
-      `SELECT i.id, i.curso_id, c.titulo, c.inicio, d.nombre AS sede
+      `SELECT i.id, i.folio, i.curso_id, c.titulo, c.inicio, d.nombre AS sede, c.activo AS curso_activo
          FROM inscripcion_curso i
          JOIN curso c ON c.id = i.curso_id
          JOIN delegacion d ON d.id = c.delegacion_id
-        WHERE i.dispositivo_id = ?
+        WHERE i.dispositivo_id = ? AND i.estado = 'confirmada'
         ORDER BY c.inicio`,
       [dispositivo]
     );
-    res.json({ inscripciones: filas.map((f) => ({ ...f, folio: folioDe(f.id) })) });
+    res.json({ inscripciones: filas.map((f) => ({ ...f, curso_activo: f.curso_activo === 1 })) });
+  });
+
+  router.post('/inscripciones/:id/cancelar', limiteInscripciones, async (req, res) => {
+    const dispositivo = dispositivoOpcional(req);
+    if (!dispositivo) throw new ErrorHttp(401, 'falta el dispositivo');
+    if (!UUID.test(req.params.id)) throw new ErrorHttp(404, 'la inscripción no existe');
+    // Solo el dispositivo que la hizo; si el curso ya empezó, la base responde 409.
+    await llamar(pool, 'CALL inscripcion_cancelar(?, ?)', [req.params.id.toLowerCase(), dispositivo]);
+    res.status(204).end();
   });
 
   router.post('/:id/inscripcion', limiteInscripciones, async (req, res) => {
@@ -106,7 +126,7 @@ export function rutasCursos(pool) {
       if (curso.inicio <= new Date()) throw new ErrorHttp(409, 'Este curso ya empezó.');
 
       const [[{ inscritos }]] = await conexion.query(
-        'SELECT COUNT(*) AS inscritos FROM inscripcion_curso WHERE curso_id = ?',
+        "SELECT COUNT(*) AS inscritos FROM inscripcion_curso WHERE curso_id = ? AND estado = 'confirmada'",
         [cursoId]
       );
       if (Number(inscritos) >= curso.cupo) {
@@ -125,10 +145,13 @@ export function rutasCursos(pool) {
         throw error;
       }
 
+      // El folio lo asigna la base al insertar (CAP-000001...).
+      const [[{ folio }]] = await conexion.query('SELECT folio FROM inscripcion_curso WHERE id = ?', [id]);
+
       await conexion.commit();
       res.status(201).json({
         id,
-        folio: folioDe(id),
+        folio,
         curso_id: cursoId,
         inscritos: Number(inscritos) + 1,
         cupo: curso.cupo,

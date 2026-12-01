@@ -83,4 +83,5 @@ private struct AccesoRapido: View {
         .environment(CapacitacionModelo())
         .environment(Internet())
         .environment(DirectorioDelegaciones())
+        .modelContainer(AlmacenFichaMedica.contenedorEnMemoria())
 }

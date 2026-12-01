@@ -24,6 +24,7 @@ final class AsistenteLlamada {
     private var transcripcion: TranscripcionLlamada?
     private var lineas: [String] = []
     private var tareaFicha: Task<Void, Never>?
+    private var tareaEnvioTranscripcion: Task<Void, Never>?
     private var ultimoEnvio: FichaIAEnvio?
 
     private static let instrucciones = """
@@ -56,13 +57,17 @@ final class AsistenteLlamada {
         tareaFicha?.cancel()
         await transcripcion?.detener()
         transcripcion = nil
+        await tareaEnvioTranscripcion?.value
+        tareaEnvioTranscripcion = nil
         await extraer()
     }
 
     private func nuevaFrase(_ texto: String, segundo: Int) {
         lineas.append(texto)
         let id = llamadaId
-        Task {
+        let envioAnterior = tareaEnvioTranscripcion
+        tareaEnvioTranscripcion = Task {
+            await envioAnterior?.value
             try? await EmergencyAPI.shared.sendTranscript(id: id, lines: [(texto: texto, segundo: segundo)])
         }
         tareaFicha?.cancel()

@@ -31,7 +31,9 @@ export function rutasDelegaciones(pool) {
       return res.json({ version, sin_cambios: true });
     }
 
-    // direccion y referencia llegan con db/12_cursos_y_centros.sql; sin ese script se omiten.
+    // direccion y referencia llegan con db/12_cursos_y_centros.sql; horario con el 13 y
+    // telefono_unidad (el de la unidad, en su horario) con el 14. Sin esos scripts se omiten.
+    // telefono es la línea de urgencias 24 h (telefono_cecom): la que marca Emergencia.
     const consulta = (extra) => pool.query(
       `SELECT id, nombre, telefono_cecom AS telefono,
               CAST(latitud AS DOUBLE) AS latitud, CAST(longitud AS DOUBLE) AS longitud, estado ${extra}
@@ -40,11 +42,13 @@ export function rutasDelegaciones(pool) {
         ORDER BY nombre`
     );
     let filas;
-    try {
-      [filas] = await consulta(', direccion, referencia');
-    } catch (error) {
-      if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
-      [filas] = await consulta('');
+    for (const extra of [', direccion, referencia, horario, telefono_unidad', ', direccion, referencia', '']) {
+      try {
+        [filas] = await consulta(extra);
+        break;
+      } catch (error) {
+        if (error.code !== 'ER_BAD_FIELD_ERROR' || extra === '') throw error;
+      }
     }
     res.json({ version, delegaciones: filas });
   });

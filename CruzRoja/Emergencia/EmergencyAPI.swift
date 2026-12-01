@@ -2,7 +2,8 @@
 //
 //  EmergencyAPI.swift
 //  Llamadas de emergencia contra el backend:
-//      POST  {apiBaseURL}/api/llamadas        crea la llamada y devuelve la delegación más cercana
+//      POST  {apiBaseURL}/api/llamadas        crea la llamada (suena hasta que un operador la contesta)
+//      GET   {apiBaseURL}/api/llamadas/{id}/estado  entrante, en_curso, perdida, finalizada…
 //      PATCH {apiBaseURL}/api/llamadas/{id}   estado (finalizada…) y autorización de video
 //      POST  {apiBaseURL}/api/llamadas/{id}/sala           acceso a la sala de audio y video
 //      POST  {apiBaseURL}/api/llamadas/{id}/transcripcion  frases que la IA del teléfono transcribe
@@ -112,6 +113,18 @@ struct EmergencyAPI {
         try validate(response: response, data: data)
     }
 
+    func callStatus(id: UUID) async throws -> String {
+        let dispositivo = try await deviceId()
+        var request = URLRequest(url: baseURL.appending(path: "api/llamadas/\(id.uuidString.lowercased())/estado"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        request.setValue(dispositivo, forHTTPHeaderField: "X-Dispositivo-Id")
+
+        let (data, response) = try await send(request)
+        try validate(response: response, data: data)
+        return try JSONDecoder().decode(EstadoLlamada.self, from: data).status
+    }
+
     func joinRoom(id: UUID) async throws -> AccesoSala {
         let dispositivo = try await deviceId()
         let request = try jsonRequest(
@@ -196,6 +209,10 @@ private struct UpdateCallRequest: Encodable {
     let deviceId: String
     let status: String?
     let videoAccepted: Bool?
+}
+
+private struct EstadoLlamada: Decodable {
+    let status: String
 }
 
 struct AccesoSala: Decodable, Sendable {

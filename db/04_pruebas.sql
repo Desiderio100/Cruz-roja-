@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 04_pruebas.sql  (MySQL 8.0 o superior)
--- Pruebas del esquema. Necesita 01_esquema.sql, 02_datos_prueba.sql y (para la
--- prueba 10) 03_permisos_app.sql ya corridos.
+-- Pruebas del esquema. Córrelas al final, con todos los scripts de esta carpeta ya corridos
+-- (ver el orden en LEEME.md); la prueba 10 necesita 03_permisos_app.sql.
 --
 -- Cada prueba corre dentro de una transacción que se deshace al terminar, así que
 -- no deja datos en la base. Lo único que avanza son los contadores consecutivos
@@ -41,6 +41,7 @@ DROP PROCEDURE IF EXISTS zz_prueba_14;
 DROP PROCEDURE IF EXISTS zz_prueba_15;
 DROP PROCEDURE IF EXISTS zz_prueba_16;
 DROP PROCEDURE IF EXISTS zz_prueba_17;
+DROP PROCEDURE IF EXISTS zz_prueba_18;
 
 DELIMITER //
 
@@ -48,10 +49,13 @@ DELIMITER //
 -- Herramientas de las pruebas
 -- ---------------------------------------------------------------------
 
--- Guarda una fila en la tabla de resultados (vive solo en tu sesión).
+-- Guarda un resultado en la variable de sesión @zz_resultados, una lista JSON. Es una
+-- variable y no una tabla a propósito: el ROLLBACK de cada prueba no la borra, y Aiven no
+-- permite tablas MEMORY ni tablas sin llave primaria (sql_require_primary_key).
 CREATE PROCEDURE zz_registrar(IN p_n INT, IN p_resultado VARCHAR(10), IN p_texto VARCHAR(400))
 BEGIN
-    INSERT INTO zz_resultados (n, resultado, detalle) VALUES (p_n, p_resultado, p_texto);
+    SET @zz_resultados = JSON_ARRAY_APPEND(COALESCE(@zz_resultados, JSON_ARRAY()), '$',
+                                           JSON_OBJECT('n', p_n, 'resultado', p_resultado, 'detalle', p_texto));
 END//
 
 -- Falla con un mensaje si la condición no es verdadera.
@@ -402,8 +406,8 @@ BEGIN
     SELECT MIN(id), MAX(id) INTO v_n1, v_n2 FROM especialista WHERE delegacion_id = v_deleg AND servicio = 'nutricion';
     SELECT MIN(id) INTO v_p1 FROM especialista WHERE delegacion_id = v_deleg AND servicio = 'psicologia';
 
-    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-    VALUES (v_n1, 'nutricion', v_t10, 'Persona de prueba', '+525512345678', 1);
+    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+    VALUES (v_n1, 'nutricion', v_t10, 'Persona de prueba', '+525512345678');
     SELECT id, folio INTO v_c1, v_folio FROM cita WHERE especialista_id = v_n1 AND inicio = v_t10;
     CALL zz_afirmar(v_folio REGEXP '^CR-[0-9]{6}$', 'el folio debe tener el formato CR-000123');
 
@@ -413,13 +417,13 @@ BEGIN
     CALL zz_afirmar(v_libres = 1, 'después de una cita debe quedar 1 especialista libre a las 10:00');
 
     -- El mismo especialista no puede tener dos citas a la misma hora.
-    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-                                VALUES (', v_n1, ', ''nutricion'', ', QUOTE(v_t10), ', ''Otra persona'', ''+525512345679'', 1)'),
+    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+                                VALUES (', v_n1, ', ''nutricion'', ', QUOTE(v_t10), ', ''Otra persona'', ''+525512345679'')'),
                         1062, NULL, 'debió rechazar el empalme');
 
     -- Con el segundo especialista ocupado, el horario desaparece.
-    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-    VALUES (v_n2, 'nutricion', v_t10, 'Otra persona', '+525512345679', 1);
+    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+    VALUES (v_n2, 'nutricion', v_t10, 'Otra persona', '+525512345679');
     SELECT id, folio INTO v_c2, v_folio2 FROM cita WHERE especialista_id = v_n2 AND inicio = v_t10;
     CALL zz_afirmar(CAST(SUBSTRING(v_folio2, 4) AS UNSIGNED) > CAST(SUBSTRING(v_folio, 4) AS UNSIGNED),
                     'los folios deben ir creciendo');
@@ -434,8 +438,8 @@ BEGIN
     SET v_libres = NULL;
     SELECT especialistas_libres INTO v_libres FROM cr_horarios WHERE inicio = v_t10;
     CALL zz_afirmar(v_libres = 1, 'una cita cancelada debe liberar el horario');
-    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-    VALUES (v_n1, 'nutricion', v_t10, 'Tercera persona', '+525512345680', 1);
+    INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+    VALUES (v_n1, 'nutricion', v_t10, 'Tercera persona', '+525512345680');
 
     -- Una cita pospuesta también libera el horario (RF25).
     UPDATE cita SET estado = 'pospuesta' WHERE id = v_c2;
@@ -444,21 +448,17 @@ BEGIN
     SELECT especialistas_libres INTO v_libres FROM cr_horarios WHERE inicio = v_t10;
     CALL zz_afirmar(v_libres = 1, 'una cita pospuesta debe liberar el horario');
 
-    -- sin aceptar el aviso no se confirma (RF22)
-    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-                                VALUES (', v_p1, ', ''psicologia'', ', QUOTE(v_t10), ', ''Persona'', ''+525512345678'', 0)'),
-                        3819, NULL, 'debió exigir aceptar el aviso');
     -- el servicio debe ser el del especialista
-    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-                                VALUES (', v_n1, ', ''psicologia'', ', QUOTE(v_t10 + INTERVAL 2 HOUR), ', ''Persona'', ''+525512345678'', 1)'),
+    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+                                VALUES (', v_n1, ', ''psicologia'', ', QUOTE(v_t10 + INTERVAL 2 HOUR), ', ''Persona'', ''+525512345678'')'),
                         1452, NULL, 'debió rechazar un servicio que no es del especialista');
     -- solo bloques de hora exacta
-    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-                                VALUES (', v_p1, ', ''psicologia'', ', QUOTE(v_t10 + INTERVAL 30 MINUTE), ', ''Persona'', ''+525512345678'', 1)'),
+    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+                                VALUES (', v_p1, ', ''psicologia'', ', QUOTE(v_t10 + INTERVAL 30 MINUTE), ', ''Persona'', ''+525512345678'')'),
                         3819, NULL, 'debió rechazar una hora que no es en punto');
     -- teléfono inválido
-    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono, aviso_aceptado)
-                                VALUES (', v_p1, ', ''psicologia'', ', QUOTE(v_t10), ', ''Persona'', ''12345'', 1)'),
+    CALL zz_debe_fallar(CONCAT('INSERT INTO cita (especialista_id, servicio, inicio, nombre, telefono)
+                                VALUES (', v_p1, ', ''psicologia'', ', QUOTE(v_t10), ', ''Persona'', ''12345'')'),
                         3819, NULL, 'debió rechazar un teléfono inválido');
 
     CALL zz_registrar(p_n, 'OK', 'reglas de citas');
@@ -472,7 +472,11 @@ BEGIN
     DECLARE v_curso INT;
     DECLARE v_ip    VARCHAR(40);
 
-    SELECT MIN(id) INTO v_curso FROM curso;
+    -- Curso propio de la prueba (no depende de los cursos que haya en la base).
+    INSERT INTO curso (delegacion_id, titulo, inicio, cupo)
+    SELECT id, 'Curso de la prueba 9', UTC_TIMESTAMP(3) + INTERVAL 7 DAY, 10
+      FROM delegacion WHERE nombre = 'Cruz Roja Centro (prueba)';
+    SET v_curso = LAST_INSERT_ID();
     INSERT INTO inscripcion_curso (curso_id, nombre, telefono) VALUES (v_curso, 'Persona', '+525512345678');
     -- una inscripción por teléfono y curso
     CALL zz_debe_fallar(CONCAT('INSERT INTO inscripcion_curso (curso_id, nombre, telefono)
@@ -518,8 +522,9 @@ BEGIN
         DROP TEMPORARY TABLE IF EXISTS zz_esperado;
         CREATE TEMPORARY TABLE zz_esperado (
             tabla   VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-            permiso VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
-        ) ENGINE=MEMORY;
+            permiso VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+            PRIMARY KEY (tabla, permiso)
+        ) ENGINE=InnoDB;
         -- lectura y escritura sin borrado
         INSERT INTO zz_esperado
         SELECT t.tabla, p.permiso
@@ -542,12 +547,14 @@ BEGIN
                 UNION ALL SELECT 'bitacora') t
           CROSS JOIN (SELECT 'SELECT' AS permiso UNION ALL SELECT 'INSERT') p;
         -- pagos con Stripe (08_pedidos.sql): el pedido se crea y se actualiza, nunca se borra;
-        -- los avisos de Stripe son de solo agregar. El 03 solo los da si esas tablas ya existen.
+        -- los avisos de Stripe y la transcripción de la llamada (10 y 11) son de solo agregar.
+        -- El 03 solo los da si esas tablas ya existen.
         INSERT INTO zz_esperado
         SELECT e.tabla, e.permiso
           FROM (SELECT 'pedido' AS tabla, 'SELECT' AS permiso UNION ALL SELECT 'pedido', 'INSERT'
                 UNION ALL SELECT 'pedido', 'UPDATE' UNION ALL SELECT 'evento_stripe', 'SELECT'
-                UNION ALL SELECT 'evento_stripe', 'INSERT') e
+                UNION ALL SELECT 'evento_stripe', 'INSERT' UNION ALL SELECT 'transcripcion', 'SELECT'
+                UNION ALL SELECT 'transcripcion', 'INSERT') e
          WHERE EXISTS (SELECT 1 FROM information_schema.TABLES t
                         WHERE t.table_schema = 'cruzroja'
                           AND CONVERT(t.table_name USING utf8mb4) COLLATE utf8mb4_bin = e.tabla);
@@ -600,7 +607,7 @@ BEGIN
         CALL zz_afirmar(v_grant = 0, 'cruzroja_app puede dar permisos a otros (WITH GRANT OPTION)');
 
         DROP TEMPORARY TABLE zz_esperado;
-        CALL zz_registrar(p_n, 'OK', 'permisos mínimos del usuario de la app (43 permisos de tabla, EXECUTE, nada más)');
+        CALL zz_registrar(p_n, 'OK', 'permisos mínimos del usuario de la app (por tabla, EXECUTE, nada más)');
     END IF;
 END//
 
@@ -826,12 +833,103 @@ BEGIN
 END//
 
 -- ---------------------------------------------------------------------
+-- 18. Capacitación: folio, cupo, cancelación y validaciones (13_capacitacion.sql)
+--     Los procedimientos que devuelven filas (curso_crear, curso_inscribir con éxito) los
+--     prueba backend/scripts/probar.js; aquí se prueban sus validaciones y los disparadores.
+-- ---------------------------------------------------------------------
+CREATE PROCEDURE zz_prueba_18(IN p_n INT)
+BEGIN
+    DECLARE v_deleg INT;
+    DECLARE v_curso INT;
+    DECLARE v_disp  CHAR(36) DEFAULT 'aaaaaaaa-0000-4000-8000-000000000018';
+    DECLARE v_otro  CHAR(36) DEFAULT 'bbbbbbbb-0000-4000-8000-000000000018';
+    DECLARE v_ins   CHAR(36);
+    DECLARE v_folio VARCHAR(16);
+
+    SELECT id INTO v_deleg FROM delegacion WHERE nombre = 'Cruz Roja Centro (prueba)';
+    INSERT INTO dispositivo (id) VALUES (v_disp), (v_otro);
+    INSERT INTO curso (delegacion_id, titulo, inicio, cupo)
+    VALUES (v_deleg, 'Curso de prueba', UTC_TIMESTAMP(3) + INTERVAL 10 DAY, 2);
+    SET v_curso = LAST_INSERT_ID();
+
+    -- Folio consecutivo que no cambia
+    INSERT INTO inscripcion_curso (curso_id, nombre, telefono, dispositivo_id)
+    VALUES (v_curso, 'Persona Uno', '+528110000001', v_disp);
+    SELECT id, folio INTO v_ins, v_folio FROM inscripcion_curso
+     WHERE curso_id = v_curso AND telefono = '+528110000001';
+    CALL zz_afirmar(v_folio REGEXP '^CAP-[0-9]{6,}$', 'el folio debe tener la forma CAP-000001');
+    UPDATE inscripcion_curso SET folio = 'CAP-999999' WHERE id = v_ins;
+    CALL zz_afirmar((SELECT folio FROM inscripcion_curso WHERE id = v_ins) = v_folio, 'el folio no debe cambiar');
+
+    -- Cupo: con 2 lugares, la tercera inscripción se rechaza
+    INSERT INTO inscripcion_curso (curso_id, nombre, telefono) VALUES (v_curso, 'Persona Dos', '+528110000002');
+    CALL zz_debe_fallar(CONCAT('INSERT INTO inscripcion_curso (curso_id, nombre, telefono)
+                                VALUES (', v_curso, ', ''Persona Tres'', ''+528110000003'')'),
+                        1644, '45000', 'debió rechazar una inscripción con el curso lleno');
+    CALL zz_afirmar((SELECT estado FROM curso_resumen WHERE id = v_curso) = 'lleno', 'el resumen debe decir lleno');
+    CALL zz_debe_fallar(CONCAT('UPDATE curso SET cupo = 1 WHERE id = ', v_curso),
+                        1644, '45000', 'debió rechazar un cupo menor que los inscritos');
+
+    -- Cancelar: solo el dispositivo dueño, libera el lugar y no se reactiva
+    CALL zz_debe_fallar(CONCAT('CALL inscripcion_cancelar(', QUOTE(v_ins), ', ', QUOTE(v_otro), ')'),
+                        1644, '45000', 'otro dispositivo no debe poder cancelarla');
+    CALL inscripcion_cancelar(v_ins, v_disp);
+    CALL inscripcion_cancelar(v_ins, v_disp);          -- cancelar dos veces no falla
+    CALL zz_afirmar((SELECT estado = 'cancelada' AND cancelada_en IS NOT NULL
+                       FROM inscripcion_curso WHERE id = v_ins), 'debe quedar cancelada y con fecha');
+    CALL zz_afirmar((SELECT lugares_disponibles FROM curso_resumen WHERE id = v_curso) = 1, 'cancelar debe liberar un lugar');
+    CALL zz_debe_fallar(CONCAT('UPDATE inscripcion_curso SET estado = ''confirmada'' WHERE id = ', QUOTE(v_ins)),
+                        1644, '45000', 'una inscripción cancelada no debe reactivarse');
+    -- El mismo teléfono puede volver a inscribirse; uno confirmado no se repite
+    INSERT INTO inscripcion_curso (curso_id, nombre, telefono) VALUES (v_curso, 'Persona Uno', '+528110000001');
+    UPDATE curso SET cupo = 5 WHERE id = v_curso;
+    CALL zz_debe_fallar(CONCAT('INSERT INTO inscripcion_curso (curso_id, nombre, telefono)
+                                VALUES (', v_curso, ', ''Otra'', ''+528110000002'')'),
+                        1062, NULL, 'debió rechazar el mismo teléfono confirmado dos veces');
+
+    -- Validaciones de curso_inscribir (fallan antes de inscribir)
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', NULL, ''ab'', ''+528110000009'')'),
+                        1644, '22023', 'debió rechazar un nombre de 2 letras');
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', NULL, ''Persona'', ''123'')'),
+                        1644, '22023', 'debió rechazar un teléfono inválido');
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', ''cccccccc-0000-4000-8000-000000000018'', ''Persona'', ''+528110000009'')'),
+                        1644, '22023', 'debió rechazar un dispositivo no registrado');
+    CALL zz_debe_fallar('CALL curso_inscribir(-1, NULL, ''Persona'', ''+528110000009'')',
+                        1644, '45000', 'debió rechazar un curso que no existe');
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', NULL, ''Persona Dos'', ''+528110000002'')'),
+                        1644, '45000', 'debió rechazar un teléfono ya inscrito');
+    UPDATE curso SET activo = 0 WHERE id = v_curso;
+    CALL zz_afirmar((SELECT estado FROM curso_resumen WHERE id = v_curso) = 'oculto', 'el resumen debe decir oculto');
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', NULL, ''Persona'', ''+528110000009'')'),
+                        1644, '45000', 'debió rechazar un curso oculto');
+    UPDATE curso SET activo = 1, inicio = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE id = v_curso;
+    CALL zz_debe_fallar(CONCAT('CALL curso_inscribir(', v_curso, ', NULL, ''Persona'', ''+528110000009'')'),
+                        1644, '45000', 'debió rechazar un curso que ya empezó');
+
+    -- Validaciones de curso_crear
+    CALL zz_debe_fallar(CONCAT('CALL curso_crear(', v_deleg, ', ''RCP'', NULL, ''2000-01-01 10:00'', 60, 10, 0, NULL)'),
+                        1644, '22023', 'debió rechazar una fecha pasada');
+    CALL zz_debe_fallar('CALL curso_crear(-1, ''RCP'', NULL, ''2099-01-01 10:00'', 60, 10, 0, NULL)',
+                        1644, '45000', 'debió rechazar una delegación que no existe');
+    CALL zz_debe_fallar(CONCAT('CALL curso_crear(', v_deleg, ', ''RCP'', NULL, ''2099-01-01 10:00'', 60, 0, 0, NULL)'),
+                        1644, '22023', 'debió rechazar un cupo de 0');
+    CALL zz_debe_fallar(CONCAT('CALL curso_crear(', v_deleg, ', ''RCP'', NULL, ''2099-01-01 10:00'', 5, 10, 0, NULL)'),
+                        3819, NULL, 'debió rechazar una duración de 5 minutos');
+
+    -- Un curso con inscritos no se borra (se desactiva)
+    CALL zz_debe_fallar(CONCAT('DELETE FROM curso WHERE id = ', v_curso),
+                        1451, NULL, 'no debió borrar un curso con inscripciones');
+
+    CALL zz_registrar(p_n, 'OK', 'capacitación: folio, cupo, cancelación y validaciones');
+END//
+
+-- ---------------------------------------------------------------------
 -- Ejecutor: corre las pruebas una por una, cada una con su propio ROLLBACK
 -- ---------------------------------------------------------------------
 CREATE PROCEDURE zz_correr_pruebas()
 BEGIN
     DECLARE v_n       INT DEFAULT 1;
-    DECLARE v_total   INT DEFAULT 17;
+    DECLARE v_total   INT DEFAULT 18;
     DECLARE v_falla   TINYINT DEFAULT 0;
     DECLARE v_msg     VARCHAR(500) DEFAULT '';
     DECLARE v_errno   INT DEFAULT 0;
@@ -848,13 +946,8 @@ BEGIN
         SET v_falla = 1;
     END;
 
-    -- Tabla de resultados: MEMORY para que ni el ROLLBACK la borre.
-    DROP TEMPORARY TABLE IF EXISTS zz_resultados;
-    CREATE TEMPORARY TABLE zz_resultados (
-        n         INT          NOT NULL,
-        resultado VARCHAR(10)  NOT NULL,
-        detalle   VARCHAR(400) NOT NULL
-    ) ENGINE=MEMORY;
+    -- Resultados: en una variable de sesión, para que ni el ROLLBACK los borre (ver zz_registrar).
+    SET @zz_resultados = JSON_ARRAY();
 
     -- Fotografía de la base antes de empezar (para comprobar que no queda nada).
     SELECT (SELECT COUNT(*) FROM delegacion) + (SELECT COUNT(*) FROM personal) + (SELECT COUNT(*) FROM llamada)
@@ -866,13 +959,20 @@ BEGIN
 
     START TRANSACTION;
 
+    -- Las pruebas usan solo las delegaciones ficticias de 02_datos_prueba.sql. Si ya corriste
+    -- 14_directorio_nuevo_leon.sql, aquí (dentro de la transacción, que se deshace al final)
+    -- se repone la de Monterrey, se encienden las de prueba y se apagan las reales.
+    INSERT IGNORE INTO delegacion (nombre, telefono_cecom, latitud, longitud, estado)
+    VALUES ('Cruz Roja Monterrey (prueba)', '+528100000002', 25.686600, -100.316100, 'Nuevo León');
+    UPDATE delegacion SET activa = (nombre LIKE '%(prueba)') WHERE id > 0;
+
     -- Cuentas de ejemplo que usan varias pruebas
     INSERT INTO personal (delegacion_id, usuario, hash_contrasena, rol)
     SELECT id, 'operador.prueba', v_hash, 'operador' FROM delegacion WHERE nombre = 'Cruz Roja Centro (prueba)';
     INSERT INTO personal (delegacion_id, usuario, hash_contrasena, rol, permiso_contenido)
     SELECT id, 'admin.prueba', v_hash, 'administrativo', 1 FROM delegacion WHERE nombre = 'Cruz Roja Centro (prueba)';
     IF v_falla = 1 OR (SELECT COUNT(*) FROM personal WHERE usuario IN ('operador.prueba', 'admin.prueba')) <> 2 THEN
-        INSERT INTO zz_resultados VALUES (0, 'FALLÓ',
+        CALL zz_registrar(0, 'FALLÓ',
             LEFT(CONCAT('no se pudieron crear las cuentas de ejemplo (¿corriste 02_datos_prueba.sql?) ', v_msg), 400));
         SET v_n = v_total + 1;      -- no se corre ninguna prueba
     END IF;
@@ -889,8 +989,7 @@ BEGIN
             DEALLOCATE PREPARE zz_p;
         END IF;
         IF v_falla = 1 THEN
-            INSERT INTO zz_resultados (n, resultado, detalle)
-            VALUES (v_n, 'FALLÓ', LEFT(CONCAT(v_msg, ' [error ', v_errno, ']'), 400));
+            CALL zz_registrar(v_n, 'FALLÓ', LEFT(CONCAT(v_msg, ' [error ', v_errno, ']'), 400));
         END IF;
         ROLLBACK TO SAVEPOINT zz_base;      -- cada prueba empieza desde cero
         SET v_n = v_n + 1;
@@ -907,15 +1006,15 @@ BEGIN
          + (SELECT COUNT(*) FROM bitacora) + (SELECT version FROM directorio_meta WHERE id = 1)
       INTO v_despues;
     IF v_despues = v_antes THEN
-        INSERT INTO zz_resultados VALUES (18, 'OK', 'las pruebas no dejaron ningún dato en la base');
+        CALL zz_registrar(19, 'OK', 'las pruebas no dejaron ningún dato en la base');
     ELSE
-        INSERT INTO zz_resultados VALUES (18, 'FALLÓ', 'las pruebas dejaron datos en la base (¿hay una transacción abierta?)');
+        CALL zz_registrar(19, 'FALLÓ', 'las pruebas dejaron datos en la base (¿hay una transacción abierta?)');
     END IF;
 
     SELECT SUM(resultado = 'OK'), SUM(resultado = 'FALLÓ'), SUM(resultado = 'OMITIDA')
-      INTO v_ok, v_mal, v_omit FROM zz_resultados;
+      INTO v_ok, v_mal, v_omit FROM JSON_TABLE(@zz_resultados, '$[*]' COLUMNS (n INT PATH '$.n', resultado VARCHAR(10) PATH '$.resultado', detalle VARCHAR(400) PATH '$.detalle')) r;
 
-    SELECT n AS prueba, resultado, detalle FROM zz_resultados
+    SELECT r.n AS prueba, r.resultado, r.detalle FROM JSON_TABLE(@zz_resultados, '$[*]' COLUMNS (n INT PATH '$.n', resultado VARCHAR(10) PATH '$.resultado', detalle VARCHAR(400) PATH '$.detalle')) r
     UNION ALL
     SELECT 99, IF(v_mal = 0, 'TODO BIEN', 'HAY FALLAS'),
            CONCAT(v_ok, ' OK, ', v_mal, ' con falla, ', v_omit, ' omitida(s)')
@@ -948,3 +1047,4 @@ DROP PROCEDURE IF EXISTS zz_prueba_14;
 DROP PROCEDURE IF EXISTS zz_prueba_15;
 DROP PROCEDURE IF EXISTS zz_prueba_16;
 DROP PROCEDURE IF EXISTS zz_prueba_17;
+DROP PROCEDURE IF EXISTS zz_prueba_18;

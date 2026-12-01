@@ -2,14 +2,16 @@
 
 import SwiftUI
 
-/// La delegación que te corresponde por tu ubicación y el número de su CECOM.
+/// La delegación que te corresponde por tu ubicación, su línea de urgencias 24 h y, si los hay,
+/// su horario y el teléfono de la unidad.
 /// Cambia sola cuando te mueves a otra zona y sin internet usa el directorio guardado en el teléfono.
 struct TarjetaDelegacion: View {
     @Environment(DirectorioDelegaciones.self) private var directorio
     @Environment(Ubicacion.self) private var ubicacion
     @Environment(Internet.self) private var internet
     @Environment(\.openURL) private var abrirURL
-    @State private var avisoPrueba = false
+    /// Número que espera confirmación para marcarse (solo en Debug).
+    @State private var porMarcar: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,8 +37,14 @@ struct TarjetaDelegacion: View {
                         .foregroundStyle(.secondary)
                 }
 
+                if let horario = delegacion.horario {
+                    Label(horario, systemImage: "clock")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack {
-                    Label("CECOM", systemImage: "phone.fill")
+                    Label("Urgencias 24 h", systemImage: "phone.fill")
                         .font(.subheadline)
                     Spacer()
                     Text(delegacion.telefonoParaMostrar)
@@ -47,11 +55,23 @@ struct TarjetaDelegacion: View {
                 .accessibilityElement(children: .combine)
 
                 Button {
-                    llamar(delegacion)
+                    llamar(delegacion.telefonoLocal)
                 } label: {
                     Label("Llamar a mi delegación", systemImage: "phone.fill")
                 }
                 .buttonStyle(BotonRojo())
+
+                if let unidad = delegacion.telefonoUnidadLocal {
+                    Button {
+                        llamar(unidad)
+                    } label: {
+                        Label("Unidad · \(Telefono.paraMostrar(unidad))", systemImage: "phone")
+                            .monospacedDigit()
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.rojoCruzRoja)
+                    .accessibilityHint("Llama a la unidad en su horario de atención")
+                }
             } else {
                 Text("Aún no sabemos tu zona").font(.headline)
                 Text("Activa tu ubicación para saber a qué delegación llamar.")
@@ -64,10 +84,14 @@ struct TarjetaDelegacion: View {
                 .foregroundStyle(.secondary)
         }
         .tarjeta()
-        .alert("Directorio de prueba", isPresented: $avisoPrueba) {
-            Button("Entendido", role: .cancel) { }
+        .alert("¿Llamar de verdad?",
+               isPresented: Binding(get: { porMarcar != nil }, set: { if !$0 { porMarcar = nil } })) {
+            Button("Llamar", role: .destructive) {
+                if let porMarcar { abrirURL(Telefono.url(porMarcar)) }
+            }
+            Button("Cancelar", role: .cancel) { }
         } message: {
-            Text("Los teléfonos del directorio son de prueba y no se marcan. Cuando la base tenga el directorio oficial, cambia Configuracion.directorioDePrueba a false.")
+            Text("Esta es una versión de desarrollo. El \(Telefono.paraMostrar(porMarcar ?? "")) es una línea REAL de Cruz Roja: no la marques para probar. (En la versión publicada no se pregunta.)")
         }
     }
 
@@ -83,11 +107,11 @@ struct TarjetaDelegacion: View {
             : "Sin internet: usando el directorio guardado en el teléfono (actualizado \(cuando))."
     }
 
-    private func llamar(_ delegacion: Delegacion) {
-        if Configuracion.directorioDePrueba {
-            avisoPrueba = true
+    private func llamar(_ numero: String) {
+        if Configuracion.confirmarAntesDeMarcar {
+            porMarcar = numero
         } else {
-            abrirURL(Telefono.url(delegacion.telefonoLocal))
+            abrirURL(Telefono.url(numero))
         }
     }
 }

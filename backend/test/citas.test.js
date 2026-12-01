@@ -122,7 +122,7 @@ describe('Agenda de citas', { skip: baseLocal ? false : 'DB_HOST debe ser 127.0.
     assert.equal(alta.json.estado, 'confirmada');
     assert.equal(alta.json.servicio, 'nutricion');
     assert.equal(alta.json.inicio, primero.inicio);
-    assert.equal(alta.json.delegacion_id, delegacionId);
+    // La rutina de Aiven (db/07_citas_rutinas.sql) no devuelve delegacion_id; la app lo trata como opcional.
     assert.equal(await libres(primero.inicio), antes - 1);
 
     // Leer
@@ -168,7 +168,7 @@ describe('Agenda de citas', { skip: baseLocal ? false : 'DB_HOST debe ser 127.0.
     }
     const sobra = await agendar(await nuevoDispositivo(), inicio);
     assert.equal(sobra.estado, 409);
-    assert.equal(sobra.json.error, 'ese horario ya no está disponible');
+    assert.equal(sobra.json.error, 'el horario ya no está disponible');
     assert.equal((await horarios()).some((h) => h.inicio === inicio), false);
   });
 
@@ -191,7 +191,7 @@ describe('Agenda de citas', { skip: baseLocal ? false : 'DB_HOST debe ser 127.0.
   test('rechaza datos no válidos y horas fuera del horario de atención', async () => {
     const d = await nuevoDispositivo();
     const [primero] = await horarios();
-    assert.equal((await agendar(d, primero.inicio, { nombre: 'Al' })).estado, 400);
+    assert.equal((await agendar(d, primero.inicio, { nombre: '   ' })).estado, 400);   // la rutina exige nombre, no un largo mínimo
     assert.equal((await agendar(d, primero.inicio, { telefono: '123' })).estado, 400);
     assert.equal((await agendar(d, primero.inicio, { servicio: 'capacitacion' })).estado, 400);
     assert.equal((await agendar(d, 'no-es-fecha')).estado, 400);

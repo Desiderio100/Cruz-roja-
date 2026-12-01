@@ -6,7 +6,6 @@ export function paginaAcceso({ error = null, segundosBloqueo = 0, token }) {
   <section class="panel acceso" aria-labelledby="titulo-acceso">
     <div class="panel-cabecera">
       <h1 id="titulo-acceso">Entrar</h1>
-      <p>Escriba su matrícula para continuar.</p>
     </div>
     <form class="panel-cuerpo" id="acceso" method="post" action="/Acceso" novalidate data-segundos="${segundosBloqueo}">
       <input type="hidden" name="_token" value="${esc(token)}">

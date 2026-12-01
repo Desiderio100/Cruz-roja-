@@ -34,7 +34,7 @@ final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
         SpeechTranscriber(
             locale: idioma,
             transcriptionOptions: [],
-            reportingOptions: [],
+            reportingOptions: [.fastResults],
             attributeOptions: []
         )
     }
@@ -49,6 +49,7 @@ final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
             }
             guard let destino = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriptor]) else { return false }
             let nuevo = SpeechAnalyzer(modules: [transcriptor])
+            try await nuevo.prepareToAnalyze(in: destino)
             let (secuencia, continuacion) = AsyncStream.makeStream(of: AnalyzerInput.self)
             try await nuevo.start(inputSequence: secuencia)
 

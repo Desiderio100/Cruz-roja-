@@ -9,6 +9,7 @@ import { middlewareSesion, prepararSesion, validarCsrf } from './sesion.js';
 import { rutasAcceso } from './rutas/acceso.js';
 import { rutasLlamadas } from './rutas/llamadas.js';
 import { rutasCitas } from './rutas/citas.js';
+import { rutasFichas } from './rutas/fichas.js';
 import { origenesLivekit } from './livekit.js';
 
 const enProduccion = process.env.NODE_ENV === 'production';
@@ -16,7 +17,6 @@ const origenesVivo = origenesLivekit();
 const config = {
   maximoIntentos: Number(process.env.MAXIMO_INTENTOS ?? 5),
   bloqueoMinutos: Number(process.env.BLOQUEO_MINUTOS ?? 3),
-  perdidasHoras: Number(process.env.PERDIDAS_HORAS ?? 24),
 };
 
 const pool = crearPool();
@@ -70,6 +70,7 @@ app.use(validarCsrf);
 
 app.use(rutasAcceso(repositorio, config));
 app.use(rutasLlamadas(repositorio, config));
+app.use(rutasFichas(repositorio));
 app.use(rutasCitas(repositorio));
 
 app.use((_req, res) => res.status(404).type('text/plain').send('No encontrado'));

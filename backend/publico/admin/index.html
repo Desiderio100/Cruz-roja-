@@ -15,7 +15,6 @@
   <main id="vista-login" class="login" hidden>
     <form id="form-login" class="login__tarjeta" autocomplete="on" novalidate>
       <h1 class="login__titulo">Pedidos · Productos con causa</h1>
-      <p class="login__subtitulo">Acceso para el personal de Cruz Roja</p>
 
       <label class="campo" for="login-usuario">Usuario
         <input id="login-usuario" name="usuario" type="text" autocomplete="username" autocapitalize="none"
@@ -36,10 +35,8 @@
     <header class="barra">
       <div class="barra__titulo">
         <h1>Pedidos</h1>
-        <span>Productos con causa</span>
       </div>
       <div class="barra__persona">
-        <span id="persona" class="barra__quien"></span>
         <a id="enlace-panel" class="boton boton--texto" target="_blank" rel="noopener" hidden>Llamadas y citas</a>
         <button id="boton-salir" class="boton boton--texto" type="button">Salir</button>
       </div>
@@ -53,7 +50,7 @@
         <div class="herramientas__derecha">
           <label class="busqueda" for="busqueda">
             <span class="solo-lector">Buscar pedidos</span>
-            <input id="busqueda" type="search" placeholder="Buscar por folio, nombre, teléfono o producto"
+            <input id="busqueda" type="search" placeholder="Buscar"
                    maxlength="60" autocomplete="off">
           </label>
           <button id="boton-actualizar" class="boton" type="button">Actualizar</button>
@@ -102,7 +99,7 @@
       <p id="reembolso-texto"></p>
       <label class="campo" for="reembolso-motivo">Motivo (opcional)
         <textarea id="reembolso-motivo" rows="3" maxlength="200"
-                  placeholder="Por ejemplo: llegó dañado, el cliente lo pidió…"></textarea>
+                  ></textarea>
       </label>
       <p id="reembolso-error" class="mensaje-error" role="alert" hidden></p>
       <div class="modal__acciones">
