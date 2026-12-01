@@ -48,4 +48,56 @@ struct EmergenciaTests {
             try JSONDecoder().decode(EmergencySession.self, from: respuesta)
         }
     }
+
+    @Test("Una ficha con lesionados necesita lesión principal")
+    func fichaConLesionados() {
+        let incompleta = FichaIAEnvio(
+            motivo: "Choque",
+            numLesionados: 1,
+            lesionPrincipal: nil,
+            lugar: "Avenida Universidad",
+            comentarios: nil
+        )
+        var completa = incompleta
+        completa.lesionPrincipal = "Herida en la cabeza"
+
+        #expect(!incompleta.estaCompleta)
+        #expect(completa.estaCompleta)
+    }
+
+    @Test("Una ficha sin lesionados no inventa una lesión")
+    func fichaSinLesionados() {
+        let ficha = FichaIAEnvio(
+            motivo: "Incendio controlado",
+            numLesionados: 0,
+            lesionPrincipal: nil,
+            lugar: "Calle Hidalgo",
+            comentarios: nil
+        )
+
+        #expect(ficha.estaCompleta)
+    }
+
+    @Test("La confirmación tolera mayúsculas y acentos, pero no datos diferentes")
+    func coincidenciaDeFicha() {
+        let primera = FichaIAEnvio(
+            motivo: "Caída",
+            numLesionados: 1,
+            lesionPrincipal: "Lesión en brazo",
+            lugar: "Clínica número 5",
+            comentarios: "Consciente"
+        )
+        let equivalente = FichaIAEnvio(
+            motivo: "caida",
+            numLesionados: 1,
+            lesionPrincipal: "lesion en brazo",
+            lugar: "CLINICA NUMERO 5",
+            comentarios: "Comentario actualizado"
+        )
+        var diferente = equivalente
+        diferente.numLesionados = 2
+
+        #expect(primera.coincideEnDatosEsenciales(con: equivalente))
+        #expect(!primera.coincideEnDatosEsenciales(con: diferente))
+    }
 }

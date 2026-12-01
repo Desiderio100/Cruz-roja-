@@ -230,6 +230,23 @@ struct FichaIAEnvio: Equatable, Sendable {
     var estaVacia: Bool {
         motivo == nil && numLesionados == nil && lesionPrincipal == nil && lugar == nil && comentarios == nil
     }
+
+    var estaCompleta: Bool {
+        guard motivo != nil, let numLesionados, lugar != nil else { return false }
+        return numLesionados == 0 || lesionPrincipal != nil
+    }
+
+    func coincideEnDatosEsenciales(con otra: FichaIAEnvio) -> Bool {
+        Self.normalizado(motivo) == Self.normalizado(otra.motivo)
+            && numLesionados == otra.numLesionados
+            && Self.normalizado(lesionPrincipal) == Self.normalizado(otra.lesionPrincipal)
+            && Self.normalizado(lugar) == Self.normalizado(otra.lugar)
+    }
+
+    private static func normalizado(_ texto: String?) -> String? {
+        texto?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es_MX"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 private struct DeviceOnlyRequest: Encodable {
