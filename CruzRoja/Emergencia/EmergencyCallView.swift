@@ -282,8 +282,7 @@ struct EmergencyCallView: View {
             CallControl(
                 title: llamada.camaraActiva ? "Apagar cámara" : "Prender cámara",
                 icon: llamada.camaraActiva ? "video.slash.fill" : "video.fill",
-                isActive: llamada.camaraActiva,
-                isEnabled: llamada.camaraAutorizada
+                isActive: llamada.camaraActiva
             ) {
                 Task {
                     if llamada.camaraActiva {
