@@ -23,6 +23,13 @@ function llamadaDeFila(f) {
       ubicacion: texto(f.ubicacion),
       comentarios: texto(f.comentarios),
     },
+    medicos: {
+      contactoNombre: texto(f.contacto_nombre),
+      contactoParentesco: texto(f.contacto_parentesco),
+      contactoTelefono: texto(f.contacto_telefono),
+      tipoSangre: texto(f.tipo_sangre),
+      alergias: texto(f.alergias),
+    },
     editadaPorOperador: f.editado_por !== null && f.editado_por !== undefined,
   };
 }
@@ -178,6 +185,7 @@ export function crearRepositorio(pool) {
         estado: texto(f.estado),
         nombre: texto(f.nombre),
         telefono: texto(f.telefono),
+        alergias: texto(f.alergias),
         especialistaId: Number(f.especialista_id),
         especialista: texto(f.especialista),
       }));

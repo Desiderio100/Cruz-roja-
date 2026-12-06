@@ -43,11 +43,11 @@ es de prueba: solo manda a los celulares autorizados en Twilio. Para desarrollar
 `SMS_MODO=consola`: el código sale en la terminal de `npm run dev` (línea `[SMS a +52...] Tu código de Cruz Roja
 es 123456`) y lo escribes en la app. Ver `backend/README.md`.
 
-Para el botón de **Emergencia** en el simulador necesitas una ubicación: menú *Features › Location › Custom Location…* (o el interruptor *Simular recorrido por Monterrey* de Centro más cercano), y aceptar el permiso de ubicación. Sin backend, el botón abre el **respaldo telefónico**.
+Para el botón de **Emergencia** y Centro más cercano en el simulador necesitas una ubicación: menú *Features › Location › Custom Location…* (por ejemplo 25.6866, -100.3161 para Monterrey), y aceptar el permiso de ubicación. En un iPhone real se usa el GPS. Sin backend, el botón abre el **respaldo telefónico**.
 
 Para un iPhone real: en `Configuracion.swift` cambia `localhost` por la IP de tu Mac (misma red Wi-Fi) y en *Signing & Capabilities* elige tu equipo.
 
-**Para probar el registro otra vez:** botón de la persona (arriba a la derecha) → *Reiniciar configuración inicial*.
+**Para probar el registro otra vez:** botón de la persona (arriba a la derecha) → *Borrar mis datos de este iPhone*. En desarrollo el código SMS sale en la terminal de `npm run dev` (la app ya no lo dice en pantalla).
 
 **Pruebas unitarias:** en Xcode, ⌘U corre el target `CruzRojaTests` (Swift Testing). No necesita internet ni el backend.
 
@@ -220,17 +220,17 @@ Link("Llamar", destination: Telefono.url(numero))
 
 Todo es opcional: *Omitir por ahora* entra sin cuenta y la emergencia funciona igual. El nombre se queda solo en el iPhone (en el Llavero). Si el servidor no responde, la app sigue.
 
-**Centro más cercano** (HU11): arriba, **Tu delegación**: la delegación que te corresponde por tu ubicación, su línea de urgencias 24 h (*Llamar a mi delegación*), su horario y el teléfono de la unidad. Sale de la tabla `delegacion` (`GET /api/delegaciones`) y la app guarda el directorio en el teléfono; solo lo vuelve a bajar completo si cambió su versión (`directorio_meta`). Si te mueves a otra zona, la delegación cambia sola y avisa cuál tenías antes (con 2 km de margen para no brincar en la frontera). Sin internet usa el directorio guardado y lo dice; si nunca hubo internet, usa `delegaciones.json`, que va dentro de la app. El respaldo telefónico de Emergencia marca a esta misma delegación. Para presentar: *Simular que estás en otra ciudad*.
+**Centro más cercano** (HU11): arriba, **Tu delegación**: la delegación que te corresponde por tu ubicación, su línea de urgencias 24 h (*Llamar a mi delegación*), su horario y el teléfono de la unidad. Sale de la tabla `delegacion` (`GET /api/delegaciones`) y la app guarda el directorio en el teléfono; solo lo vuelve a bajar completo si cambió su versión (`directorio_meta`). Si te mueves a otra zona, la delegación cambia sola y avisa cuál tenías antes (con 2 km de margen para no brincar en la frontera). Sin internet usa el directorio guardado y lo dice; si nunca hubo internet, usa `delegaciones.json`, que va dentro de la app. El respaldo telefónico de Emergencia marca a esta misma delegación.
 
 Después, mapa satelital con todos los centros (el más cercano en rojo); tu centro más cercano con dirección, referencia ("Sobre Av. …"), una **flecha con km y sentido** ("a 2.3 km · adelante a la derecha") y si **te estás acercando o alejando**; *Cómo llegar* (Apple Maps, Google Maps o Waze); y la lista de todos los centros del más cercano al más lejano.
 
 Sin internet: la lista, los km, la flecha y la referencia siguen funcionando (solo GPS y brújula). El mapa se ve gris pero con pines. Para rutas por calles sin internet, la app explica cómo descargar el mapa de Monterrey en Apple/Google Maps (*¿Rutas sin internet?*). En carro la flecha usa la dirección del GPS, no la brújula.
 
-Para presentar: el interruptor **Simular recorrido por Monterrey** mueve tu ubicación poco a poco, como en carro. Para probar sin internet en el simulador, apaga el Wi-Fi de la Mac.
+Todo sale de la **ubicación real** de la persona (GPS del iPhone), que no necesita internet: con o sin datos, la app calcula el centro y la delegación con el directorio guardado en el teléfono. Al abrir la pantalla pide el permiso si aún no lo tiene; mientras llega la primera lectura usa la última que iOS ya tenía y lo dice. Si la persona solo dio *ubicación aproximada*, avisa y lleva a Ajustes. Para probar sin internet en el simulador, apaga el Wi-Fi de la Mac; para probar otra zona, cambia la ubicación del simulador.
 
 **Ficha médica digital** (`FichaMedica/`). Información para los paramédicos, **toda opcional**: solo el nombre y el celular siguen siendo obligatorios para crear la cuenta.
-- Asistente de 8 pasos (personal, datos médicos, condiciones, medicamentos, alergias, contactos de emergencia, información adicional y privacidad) con barra de avance, porcentaje completado, *Regresar*, *Continuar*, *Omitir esta sección* y *Omitir por ahora* (entra directo a la app). Se ofrece una vez después de crear la cuenta; quien ya usaba la app no lo ve y la llena cuando quiera desde *Mi perfil › Mi ficha médica*.
-- *Mi ficha médica* resalta nombre y edad, tipo de sangre, alergias graves, condiciones, medicamentos y contactos, con la fecha de la última actualización, editar por sección y borrar toda la ficha. Distingue **no proporcionado**, **no lo sabe** y **ninguna**.
+- Asistente de 7 pasos (personal, datos médicos, condiciones, medicamentos, alergias, contactos de emergencia y privacidad) con barra de avance, *Regresar*, *Continuar*, *Omitir esta sección* y *Omitir por ahora* (entra directo a la app; si ya escribió algo, pregunta si lo guarda). Se ofrece una vez después de crear la cuenta; quien ya usaba la app no lo ve y la llena cuando quiera desde *Mi perfil › Mi ficha médica*.
+- *Mi ficha médica* resalta nombre y edad, tipo de sangre, alergias graves, condiciones, medicamentos y contactos, con la fecha de la última actualización, editar por sección (con *Guardar* arriba, sin recorrer todos los pasos) y borrar toda la ficha. Distingue **no proporcionado**, **no lo sabe** y **ninguna**.
 - Se guarda **solo en el iPhone** (SwiftData, en `Application Support/FichaMedica/`), cifrada por iOS, sin respaldo ni sincronización con iCloud, y funciona sin internet. Face ID (o el código del iPhone) la protege si la persona lo activa. Nombre y teléfono siguen en `Perfil` (Llavero).
 - **No sale del teléfono.** El consentimiento explícito para que el personal de Cruz Roja la vea en una emergencia queda guardado con su fecha (`FichaMedica.compartirConPersonal`); cualquier envío futuro al servidor debe revisarlo, junto con el aviso de privacidad (RNF08).
 - Es información proporcionada por la persona, no verificada clínicamente. **La emergencia nunca depende de la ficha**: si la base de la ficha no abre, la app usa una en memoria y sigue.

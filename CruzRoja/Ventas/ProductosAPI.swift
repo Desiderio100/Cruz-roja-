@@ -42,7 +42,7 @@ struct ProductosAPI: ProductosRepositorio {
     private let base: URL
     private let sesion: URLSession
 
-    init(base: URL = Configuracion.apiBaseURL, sesion: URLSession = .shared) {
+    init(base: URL = Configuracion.apiBaseURL, sesion: URLSession = ConexionSegura.sesion) {
         self.base = base
         self.sesion = sesion
     }

@@ -39,6 +39,15 @@ function inicio(valor) {
   return fecha;
 }
 
+// Las alergias solo se guardan en citas de nutrición; en psicología se ignoran.
+function alergiasDeNutricion(servicio, valor) {
+  if (valor === undefined || valor === null) return null;
+  if (typeof valor !== 'string') throw new ErrorHttp(400, 'alergias no válidas');
+  const texto = valor.trim();
+  if (texto.length > 500) throw new ErrorHttp(400, 'alergias no válidas');
+  return servicio === 'nutricion' && texto ? texto : null;
+}
+
 function idCita(req) {
   if (!UUID.test(req.params.id)) throw new ErrorHttp(404, 'la cita no existe');
   return req.params.id.toLowerCase();
@@ -69,10 +78,21 @@ export function rutasCitas(pool) {
   // Agenda una cita nueva.
   router.post('/', async (req, res) => {
     const d = dispositivo(req);
-    const { delegacion_id, servicio, inicio: ini, zona: z, nombre, telefono } = req.body || {};
+    const { delegacion_id, servicio, inicio: ini, zona: z, nombre, telefono, allergies } = req.body || {};
+    const alergias = alergiasDeNutricion(servicio, allergies);
     const filas = await llamar(pool, 'CALL cita_agendar(?, ?, ?, ?, ?, ?, ?)', [
       d, delegacion_id, servicio, inicio(ini), zona(z), nombre, telefono,
     ]);
+    if (alergias && filas[0]?.id) {
+      try {
+        await pool.execute(
+          'UPDATE cita SET alergias = ? WHERE id = ? AND dispositivo_id = ?',
+          [alergias, filas[0].id, d]
+        );
+      } catch (error) {
+        console.error('No se guardaron las alergias de la cita:', error.message);
+      }
+    }
     res.status(201).json(filas[0]);
   });
 

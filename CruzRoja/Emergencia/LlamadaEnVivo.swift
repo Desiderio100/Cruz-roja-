@@ -102,7 +102,9 @@ final class LlamadaEnVivo {
     private func iniciarAsistente() async {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            let asistente = AsistenteLlamada(llamadaId: llamadaId)
+            let asistente = AsistenteLlamada(llamadaId: llamadaId) { [weak self] texto in
+                self?.enviarParcial(texto)
+            }
             guard await asistente.iniciar() else { return }
             transcribiendo = true
             detenerAsistente = { await asistente.detener() }
@@ -195,6 +197,18 @@ final class LlamadaEnVivo {
         detenerAsistente = nil
         Task { await pararAsistente?() }
         await sala.disconnect()
+    }
+
+    private func enviarParcial(_ texto: String) {
+        let corto = texto.count > 400 ? String(texto.suffix(400)) : texto
+        guard !terminada,
+              let datos = try? JSONSerialization.data(withJSONObject: ["tipo": "parcial", "texto": corto]) else { return }
+        Task { [weak self] in
+            try? await self?.sala.localParticipant.publish(
+                data: datos,
+                options: DataPublishOptions(topic: "transcripcion", reliable: false)
+            )
+        }
     }
 
     private func enviar(_ mensaje: [String: String]) async {

@@ -8,7 +8,7 @@ import Speech
 final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
     private static let idioma = Locale(identifier: "es_MX")
 
-    private let alTerminarFrase: @Sendable (String, Int) -> Void
+    private let alRecibirTexto: @Sendable (String, Bool, Int) -> Void
     private let candado = NSLock()
     private let inicio = Date()
     private var analizador: SpeechAnalyzer?
@@ -17,8 +17,8 @@ final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
     private var convertidor: AVAudioConverter?
     private var tareaResultados: Task<Void, Never>?
 
-    init(alTerminarFrase: @escaping @Sendable (String, Int) -> Void) {
-        self.alTerminarFrase = alTerminarFrase
+    init(alRecibirTexto: @escaping @Sendable (String, Bool, Int) -> Void) {
+        self.alRecibirTexto = alRecibirTexto
     }
 
     static func prepararModelo() async {
@@ -34,7 +34,7 @@ final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
         SpeechTranscriber(
             locale: idioma,
             transcriptionOptions: [],
-            reportingOptions: [.fastResults],
+            reportingOptions: [.volatileResults, .fastResults],
             attributeOptions: []
         )
     }
@@ -59,12 +59,12 @@ final class TranscripcionLlamada: NSObject, AudioRenderer, @unchecked Sendable {
                 formato = destino
             }
 
-            tareaResultados = Task { [alTerminarFrase, inicio] in
+            tareaResultados = Task { [alRecibirTexto, inicio] in
                 do {
                     for try await resultado in transcriptor.results {
                         let texto = String(resultado.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
                         if !texto.isEmpty {
-                            alTerminarFrase(texto, Int(Date().timeIntervalSince(inicio)))
+                            alRecibirTexto(texto, resultado.isFinal, Int(Date().timeIntervalSince(inicio)))
                         }
                     }
                 } catch {}

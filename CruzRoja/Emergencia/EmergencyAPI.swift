@@ -65,7 +65,7 @@ struct EmergencyAPI {
 
     init(
         baseURL: URL = Configuracion.apiBaseURL,
-        session: URLSession = .shared
+        session: URLSession = ConexionSegura.sesion
     ) {
         self.baseURL = baseURL
         self.session = session
@@ -73,12 +73,18 @@ struct EmergencyAPI {
 
     func startCall(latitude: Double, longitude: Double) async throws -> EmergencySession {
         let nombre = Perfil.nombre.trimmingCharacters(in: .whitespaces)
+        let medicos = DatosMedicosEnvio.paraLlamada()
         let payload = CreateCallRequest(
             deviceId: try await deviceId(),
             latitude: latitude,
             longitude: longitude,
             requesterName: nombre.isEmpty ? nil : nombre,
-            requesterPhone: Perfil.telefonoValido(Perfil.telefono) ? Perfil.telefono : nil
+            requesterPhone: Perfil.telefonoValido(Perfil.telefono) ? Perfil.telefono : nil,
+            emergencyContactName: medicos.contactoNombre,
+            emergencyContactRelationship: medicos.contactoParentesco,
+            emergencyContactPhone: medicos.contactoTelefono,
+            bloodType: medicos.tipoSangre,
+            allergies: medicos.alergias
         )
 
         var request = URLRequest(url: baseURL.appending(path: "api/llamadas"))
@@ -177,8 +183,20 @@ struct EmergencyAPI {
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let dispositivo = (try? await deviceId()) ?? ""
+        var firmada = request
+        if !dispositivo.isEmpty, let token = await SesionAPI.compartida.tokenDeAcceso(dispositivoId: dispositivo) {
+            firmada.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         do {
-            return try await session.data(for: request)
+            let resultado = try await session.data(for: firmada)
+            if (resultado.1 as? HTTPURLResponse)?.statusCode == 401, !dispositivo.isEmpty,
+               await SesionAPI.compartida.recuperar(dispositivoId: dispositivo) == .recuperada,
+               let token = await SesionAPI.compartida.tokenDeAcceso(dispositivoId: dispositivo) {
+                firmada.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                return try await session.data(for: firmada)
+            }
+            return resultado
         } catch {
             if Task.isCancelled { throw CancellationError() }
             throw EmergencyAPIError.sinConexion
@@ -203,6 +221,11 @@ private struct CreateCallRequest: Encodable {
     var accuracyMeters: Double? = nil
     let requesterName: String?
     let requesterPhone: String?
+    var emergencyContactName: String? = nil
+    var emergencyContactRelationship: String? = nil
+    var emergencyContactPhone: String? = nil
+    var bloodType: String? = nil
+    var allergies: String? = nil
 }
 
 private struct UpdateCallRequest: Encodable {

@@ -26,6 +26,11 @@ const crearLlamada = z.object({
   accuracyMeters: z.number().nonnegative().max(100000).optional(),
   requesterName: z.string().trim().min(1).max(120).optional(),
   requesterPhone: z.string().regex(/^\+?[0-9]{10,15}$/).optional(),
+  emergencyContactName: z.string().trim().max(120).optional(),
+  emergencyContactRelationship: z.string().trim().max(60).optional(),
+  emergencyContactPhone: z.string().trim().max(20).optional(),
+  bloodType: z.string().trim().max(10).optional(),
+  allergies: z.string().trim().max(500).optional(),
 });
 
 const actualizarLlamada = z.object({
@@ -103,17 +108,34 @@ export function rutasLlamadas(pool) {
       const delegacion = delegaciones[0];
       const idLlamada = randomUUID();
 
+      const columnas = [
+        'id', 'delegacion_id', 'dispositivo_id', 'canal', 'estado',
+        'solicitante_nombre', 'solicitante_telefono', 'latitud', 'longitud', 'precision_m',
+      ];
+      const marcas = ['?', '?', '?', "'internet'", "'entrante'", '?', '?', '?', '?', '?'];
+      const valores = [
+        idLlamada, delegacion.id, entrada.deviceId,
+        entrada.requesterName ?? null, entrada.requesterPhone ?? null,
+        entrada.latitude, entrada.longitude, entrada.accuracyMeters ?? null,
+      ];
+      const datosMedicos = [
+        ['contacto_nombre', entrada.emergencyContactName],
+        ['contacto_parentesco', entrada.emergencyContactRelationship],
+        ['contacto_telefono', entrada.emergencyContactPhone],
+        ['tipo_sangre', entrada.bloodType],
+        ['alergias', entrada.allergies],
+      ];
+      if (datosMedicos.some(([, valor]) => valor)) {
+        for (const [columna, valor] of datosMedicos) {
+          columnas.push(columna);
+          marcas.push('?');
+          valores.push(valor || null);
+        }
+      }
+
       await conexion.execute(
-        `INSERT INTO llamada (
-           id, delegacion_id, dispositivo_id, canal, estado,
-           solicitante_nombre, solicitante_telefono,
-           latitud, longitud, precision_m
-         ) VALUES (?, ?, ?, 'internet', 'entrante', ?, ?, ?, ?, ?)`,
-        [
-          idLlamada, delegacion.id, entrada.deviceId,
-          entrada.requesterName ?? null, entrada.requesterPhone ?? null,
-          entrada.latitude, entrada.longitude, entrada.accuracyMeters ?? null,
-        ]
+        `INSERT INTO llamada (${columnas.join(', ')}) VALUES (${marcas.join(', ')})`,
+        valores
       );
 
       await conexion.execute(

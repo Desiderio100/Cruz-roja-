@@ -53,4 +53,4 @@ iPhone                         backend (3000)                 operador (4000)
 
 - Si el operador deja una llamada ya terminada en pantalla sin presionar Finalizar, no le suenan llamadas nuevas hasta que la cierre.
 - Los procedimientos anteriores `llamada_abrir_siguiente` y `llamadas_perdidas_listar` siguen en la base pero ya nada los usa.
-- El botón Devolver llamada que aparece en la pantalla de una llamada en curso (barra de abajo) no se tocó.
+- El botón Devolver llamada de la pantalla de una llamada en curso (barra de abajo) también se quitó.

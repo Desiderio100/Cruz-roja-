@@ -69,11 +69,17 @@
   }
 
   function alRecibir(payload, participante, tipoEnvio, tema) {
-    if (tema !== "llamada") return;
+    if (tema !== "llamada" && tema !== "transcripcion") return;
     let mensaje;
     try {
       mensaje = JSON.parse(new TextDecoder().decode(payload));
     } catch (error) {
+      return;
+    }
+    if (tema === "transcripcion") {
+      if (mensaje.tipo === "parcial" && typeof mensaje.texto === "string") {
+        document.dispatchEvent(new CustomEvent("voz-parcial", { detail: { llamada: llamadaId, texto: mensaje.texto } }));
+      }
       return;
     }
     if (mensaje.tipo !== "camara") return;

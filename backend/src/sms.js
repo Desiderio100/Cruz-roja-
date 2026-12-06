@@ -32,12 +32,12 @@ export async function enviarSms(telefono, mensaje) {
   }
   if (modo === 'mensajes') {
     await enviarPorMensajes(telefono, mensaje);
-    console.log(`[Mensaje enviado a ${telefono}]`);
+    console.log(`[Mensaje enviado a ***${telefono.slice(-4)}]`);
     return;
   }
   if (modo === 'twilio') {
     await enviarPorTwilio(telefono, mensaje);
-    console.log(`[SMS enviado a ${telefono}]`);
+    console.log(`[SMS enviado a ***${telefono.slice(-4)}]`);
     return;
   }
   throw new ErrorHttp(503, 'Envío de SMS no configurado en el servidor');
@@ -91,7 +91,7 @@ export async function enviarConVerify(telefono) {
   const { estado } = await twilioPost(urlVerify('Verifications'), { To: telefono, Channel: 'sms', Locale: 'es' });
   if (estado === 429) throw new ErrorHttp(429, 'Demasiados intentos. Espera unos minutos.');
   if (estado >= 300) throw new ErrorHttp(502, 'No se pudo enviar el SMS. Intenta más tarde.');
-  console.log(`[SMS de Twilio Verify enviado a ${telefono}]`);
+  console.log(`[SMS de Twilio Verify enviado a ***${telefono.slice(-4)}]`);
 }
 
 export async function revisarConVerify(telefono, codigo) {

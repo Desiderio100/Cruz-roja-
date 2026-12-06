@@ -11,6 +11,7 @@ import { rutasLlamadas } from './rutas/llamadas.js';
 import { rutasCitas } from './rutas/citas.js';
 import { rutasFichas } from './rutas/fichas.js';
 import { origenesLivekit } from './livekit.js';
+import { auditar } from './auditoria.js';
 
 const enProduccion = process.env.NODE_ENV === 'production';
 const origenesVivo = origenesLivekit();
@@ -67,6 +68,7 @@ app.use(express.json({ limit: '16kb' }));
 app.use(middlewareSesion());
 app.use(prepararSesion);
 app.use(validarCsrf);
+app.use(auditar());
 
 app.use(rutasAcceso(repositorio, config));
 app.use(rutasLlamadas(repositorio, config));
@@ -77,6 +79,8 @@ app.use((_req, res) => res.status(404).type('text/plain').send('No encontrado'))
 app.use(manejadorDeErrores);
 
 const puerto = Number(process.env.PORT ?? 4000);
-app.listen(puerto, () => {
+const servidor = app.listen(puerto, () => {
   console.log(`Sitio del personal escuchando en el puerto ${puerto}`);
 });
+servidor.requestTimeout = 30_000;
+servidor.headersTimeout = 15_000;

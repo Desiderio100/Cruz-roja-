@@ -7,6 +7,7 @@ export function agenda(modelo) {
   const conAccion = Boolean(modelo.puedeModificar);
   const grupos = modelo.grupos
     .map((grupo) => {
+      const conAlergias = grupo.servicio === 'nutricion';
       const filas = grupo.citas
         .map((cita) => {
           const boton =
@@ -18,7 +19,7 @@ export function agenda(modelo) {
                 <td class="numero">${esc(cita.hora)}</td>
                 <td class="numero">${esc(cita.folio)}</td>
                 <td>${esc(cita.nombre)}</td>
-                <td class="numero">${esc(cita.telefono)}</td>
+                <td class="numero">${esc(cita.telefono)}</td>${conAlergias ? `\n                <td>${cita.alergias ? esc(cita.alergias) : ''}</td>` : ''}
                 <td><span class="estado estado-${esc(cita.estado)}">${ETIQUETAS[cita.estado] ?? 'Cancelada'}</span></td>${accion}
               </tr>`;
         })
@@ -29,13 +30,13 @@ export function agenda(modelo) {
         <span data-contador></span>
       </div>
       <div class="contenedor-tabla">
-        <table>
+        <table${conAlergias ? ' class="tabla-alergias"' : ''}>
           <caption>Citas de ${esc(grupo.nombre)}</caption>
           <colgroup>
             <col class="col-hora">
             <col class="col-folio">
             <col>
-            <col class="col-telefono">
+            <col class="col-telefono">${conAlergias ? '\n            <col class="col-alergias">' : ''}
             <col class="col-estado">${conAccion ? '\n            <col class="col-accion">' : ''}
           </colgroup>
           <thead>
@@ -43,7 +44,7 @@ export function agenda(modelo) {
               <th scope="col" class="numero">Hora</th>
               <th scope="col">Folio</th>
               <th scope="col">Persona</th>
-              <th scope="col">Teléfono</th>
+              <th scope="col">Teléfono</th>${conAlergias ? '\n              <th scope="col">Alergias</th>' : ''}
               <th scope="col">Estado</th>${conAccion ? '\n              <th scope="col" class="accion"><span class="solo-lectores">Acción</span></th>' : ''}
             </tr>
           </thead>

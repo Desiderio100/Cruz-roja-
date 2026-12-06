@@ -6,7 +6,8 @@
   "description": "Sitio web del personal de Cruz Roja: acceso con matricula, Llamadas (operador) y Citas (administrativo).",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --env-file=.env --watch src/server.js"
+    "dev": "node --env-file=.env --watch src/server.js",
+    "probar": "node --test test/seguridad.test.js"
   },
   "engines": {
     "node": ">=20.6"

@@ -14,7 +14,7 @@ struct CruzRojaApp: App {
     @State private var directorio = DirectorioDelegaciones()
     /// Ficha médica (SwiftData, solo en este iPhone). Si la base no abre, usa una en memoria:
     /// la app nunca se cae por la ficha (FichaMedica/Datos/AlmacenFichaMedica.swift).
-    private let fichaMedica = AlmacenFichaMedica.crearContenedor()
+    private let fichaMedica = AlmacenFichaMedica.contenedorCompartido()
 
     var body: some Scene {
         WindowGroup {

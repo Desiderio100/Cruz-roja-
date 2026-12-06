@@ -63,3 +63,30 @@ No probado (no hay Xcode ni iPhone en este entorno):
 
 - Aviso de privacidad y requisitos: ahora se guarda la transcripción de lo que dice la persona y se usa un servicio externo (LiveKit) para transportar audio y video en vivo.
 - Enlace del paquete LiveKit en `project.pbxproj`: se editó a mano copiando el formato del paquete de Stripe; si Xcode se queja al abrir, agregar el paquete desde File > Add Package Dependencies (`https://github.com/livekit/client-sdk-swift`, desde 2.19.0, producto `LiveKit`).
+
+## Ajustes del 1 de diciembre: transcripción rápida y ficha en vivo
+
+- Causa del retraso: el teléfono pedía solo resultados finales. Apple no entrega esos hasta que termina el audio, así que la transcripción y la ficha aparecían al colgar. Ahora pide también resultados provisionales (`.volatileResults`, junto con `.fastResults`).
+- La app manda lo que se va diciendo al operador al instante por la sala (tema `transcripcion`, sin garantía de entrega para no atrasarse). En la pantalla del operador sale atenuado y lo reemplaza la línea definitiva cuando llega de la base.
+- Las frases definitivas se siguen guardando en la base como antes.
+- La ficha se lee de nuevo cada vez que hay texto nuevo (con un mínimo de medio segundo entre lecturas), usando el texto definitivo más lo que se va diciendo. Ya no espera una pausa de 2 segundos ni se congela después de dos lecturas iguales.
+- El sitio del operador consulta la llamada, la ficha y la transcripción cada segundo (antes cada 2).
+- Se quitó el panel "Ubicación de la persona" (las coordenadas ya vienen en el campo Ubicación de la ficha) y el botón Devolver llamada.
+- Probado en el navegador con una base local: la pantalla no muestra el panel ni el botón, el texto en vivo aparece y se reemplaza, y un cambio en la ficha de la base llega al formulario en cerca de un segundo.
+- No probado: nada de lo del iPhone (no hay Xcode ni teléfono aquí). Faltan compilar `TranscripcionLlamada.swift`, `AsistenteLlamada.swift` y `LlamadaEnVivo.swift`, y medir en un teléfono real cuánto tarda en aparecer el texto y la ficha.
+
+## Cámara más grande en el sitio del operador
+
+- La pantalla de llamada ahora tiene tres columnas: la ficha, la cámara de la persona al centro y, a la derecha, los botones de voz con la transcripción.
+- La caja de la cámara es vertical (9 a 16), como graba el celular, y llega hasta el 72 % de la altura de la ventana. Con un video de prueba de 720 x 1280 mide 365 x 648 px (antes la caja era horizontal y el video quedaba de unos 120 px de ancho).
+- Como el video se ve más grande, LiveKit pide mayor resolución sola (el sitio usa `adaptiveStream`), así que también se ve menos borroso.
+- En ventanas de menos de 1180 px la ficha y la cámara quedan lado a lado y la voz con la transcripción pasan abajo; en menos de 900 px todo va en una columna.
+- Si la persona gira el celular y graba horizontal, el video se ve completo pero más chico dentro de la caja vertical.
+
+## Datos médicos de la ficha del teléfono en la llamada
+
+Corre antes `db/21_datos_medicos.sql` (agrega las columnas a `llamada` y `cita` y las devuelve en `llamada_detalle` y `citas_del_dia`).
+
+- La app manda estos datos al crear la llamada (`POST /api/llamadas`) solo si la persona los llenó **y** dejó prendido "Compartir con el operador en llamadas": contacto de emergencia (nombre, parentesco y teléfono principal del primero de la lista), tipo de sangre y alergias de tipo Medicamentos. Las alergias de Alimentos, los medicamentos y lo demás de la ficha no salen del teléfono. Ninguna alergia lleva gravedad.
+- En el sitio del operador aparecen debajo de la ficha de emergencia en cuanto contesta: "Contacto de emergencia" (nombre, parentesco, teléfono) y "Datos médicos" (tipo de sangre y alergias). Un bloque o un renglón sin dato no se muestra. No se pueden editar y "Guardar ficha" no los envía.
+- Al servidor llegan en `contacto_nombre`, `contacto_parentesco`, `contacto_telefono`, `tipo_sangre` y `alergias` de `llamada`. El backend solo escribe esas columnas cuando la app manda al menos uno de los datos.

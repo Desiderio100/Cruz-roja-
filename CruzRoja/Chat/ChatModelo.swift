@@ -69,7 +69,7 @@ final class ChatModelo {
                 let respuesta = try await actual.respond(to: prompt)
                 let texto = respuesta.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !texto.isEmpty && IdiomaChat.esEspanol(texto) { return texto }
-                Self.registro.notice("[Bot-iquin] Respuesta descartada (vacía o no parece español): \(texto, privacy: .public)")
+                Self.registro.notice("[Bot-iquin] Respuesta descartada (vacía o no parece español): \(texto, privacy: .private)")
             } catch let error as LanguageModelSession.GenerationError {
                 Self.registro.error("[Bot-iquin] Error del modelo: \(String(describing: error), privacy: .public)")
                 sesion = nil

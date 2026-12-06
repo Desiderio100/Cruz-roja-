@@ -2,6 +2,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { ErrorHttp } from '../errores.js';
 import { enviarConVerify, enviarSms, revisarConVerify, usaTwilioVerify } from '../sms.js';
+import { topeDeSmsPorTelefono } from '../seguridad/limites.js';
 
 /**
  * HU01 — Registro con verificación por SMS.   (Antes backend/sms_backend.py, en Python.)
@@ -66,6 +67,7 @@ export function rutasRegistro(pool) {
     if (previo && ahora - previo.enviado < ESPERA_REENVIO_MS) {
       throw new ErrorHttp(429, 'Espera un minuto antes de pedir otro código');
     }
+    topeDeSmsPorTelefono(telefono);
 
     let fallaVerify = false;
     if (usaTwilioVerify()) {

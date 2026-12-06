@@ -25,7 +25,7 @@ enum Keychain {
         return String(data: datos, encoding: .utf8)
     }
 
-    static func guardar(_ valor: String, cuenta: String) {
+    static func guardar(_ valor: String, cuenta: String, soloEsteDispositivo: Bool = false) {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: cuenta
@@ -33,7 +33,9 @@ enum Keychain {
         SecItemDelete(base as CFDictionary)
         var nuevo = base
         nuevo[kSecValueData as String] = Data(valor.utf8)
-        nuevo[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        nuevo[kSecAttrAccessible as String] = soloEsteDispositivo
+            ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            : kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(nuevo as CFDictionary, nil)
     }
 
@@ -73,6 +75,7 @@ final class Dispositivo {
 
     func olvidar() {
         Keychain.borrar(cuenta)
+        SesionAPI.compartida.olvidar()
     }
 }
 

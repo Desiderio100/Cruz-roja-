@@ -20,6 +20,9 @@ private struct RespuestaError: Decodable {
 
 private struct RespuestaDispositivo: Decodable {
     let id: String
+    var accessToken: String? = nil
+    var refreshToken: String? = nil
+    var expiresIn: Int? = nil
 }
 
 @MainActor
@@ -46,7 +49,11 @@ final class ClienteAPI {
     /// Crea el dispositivo en el servidor y devuelve su id (lo usa Comun/Dispositivo.swift).
     func registrarDispositivo() async throws -> String {
         let datos = try await pedir("POST", "/api/dispositivos", conDispositivo: false)
-        return try decodificar(RespuestaDispositivo.self, datos).id
+        let respuesta = try decodificar(RespuestaDispositivo.self, datos)
+        if let acceso = respuesta.accessToken, let renovacion = respuesta.refreshToken, let segundos = respuesta.expiresIn {
+            SesionAPI.compartida.guardar(acceso: acceso, renovacion: renovacion, expiraEn: segundos)
+        }
+        return respuesta.id
     }
 
     func decodificar<T: Decodable>(_ tipo: T.Type, _ datos: Data) throws -> T {
@@ -81,6 +88,9 @@ final class ClienteAPI {
         if conDispositivo {
             let id = try await Dispositivo.compartido.id()
             peticion.setValue(id, forHTTPHeaderField: "X-Dispositivo-Id")
+            if let token = await SesionAPI.compartida.tokenDeAcceso(dispositivoId: id) {
+                peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
         }
         if let cuerpo {
             peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -89,7 +99,7 @@ final class ClienteAPI {
 
         let resultado: (Data, URLResponse)
         do {
-            resultado = try await URLSession.shared.data(for: peticion)
+            resultado = try await ConexionSegura.sesion.data(for: peticion)
         } catch {
             if Task.isCancelled { throw CancellationError() }
             throw ErrorAPI(mensaje: "No hay conexión con el servidor")
@@ -105,6 +115,18 @@ final class ClienteAPI {
         if conDispositivo, !reintento, http.statusCode == 400, mensaje == "dispositivo no registrado" {
             Dispositivo.compartido.olvidar()
             return try await pedir(metodo, ruta, consulta: consulta, cuerpo: cuerpo, conDispositivo: conDispositivo, reintento: true)
+        }
+        if conDispositivo, !reintento, http.statusCode == 401 {
+            let id = try await Dispositivo.compartido.id()
+            switch await SesionAPI.compartida.recuperar(dispositivoId: id) {
+            case .recuperada:
+                return try await pedir(metodo, ruta, consulta: consulta, cuerpo: cuerpo, conDispositivo: conDispositivo, reintento: true)
+            case .perdida:
+                Dispositivo.compartido.olvidar()
+                return try await pedir(metodo, ruta, consulta: consulta, cuerpo: cuerpo, conDispositivo: conDispositivo, reintento: true)
+            case .sinRespuesta:
+                break
+            }
         }
         throw ErrorAPI(mensaje: mensaje, estado: http.statusCode)
     }

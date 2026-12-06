@@ -46,6 +46,7 @@ export function rutasLlamadas(repositorio) {
       longitud: llamada.longitud,
       precisionM: llamada.precisionM,
       ia,
+      medicos: llamada.medicos,
       ficha: {
         nombre: f.nombre,
         celular: f.celular,

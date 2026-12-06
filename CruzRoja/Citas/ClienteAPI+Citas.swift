@@ -40,7 +40,7 @@ extension ClienteAPI {
     }
 
     func agendar(delegacionId: Int, servicio: Servicio, inicio: Date, nombre: String, telefono: String) async throws -> Cita {
-        let cuerpo: [String: Any] = [
+        var cuerpo: [String: Any] = [
             "delegacion_id": delegacionId,
             "servicio": servicio.rawValue,
             "inicio": ClienteAPI.fechaISOSimple.string(from: inicio),
@@ -48,6 +48,9 @@ extension ClienteAPI {
             "nombre": nombre,
             "telefono": telefono
         ]
+        if servicio == .nutricion, let alergias = DatosMedicosEnvio.alergiasParaCita() {
+            cuerpo["allergies"] = alergias
+        }
         let datos = try await pedir("POST", "/api/citas", cuerpo: cuerpo)
         return try decodificar(Cita.self, datos)
     }

@@ -1,13 +1,17 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import cookieSession from 'cookie-session';
 
-const VIGENCIA_INACTIVO_MS = 30 * 24 * 60 * 60 * 1000;
+const HORAS_INACTIVIDAD = Number(process.env.SESION_INACTIVIDAD_HORAS) > 0 ? Number(process.env.SESION_INACTIVIDAD_HORAS) : 8;
+const VIGENCIA_INACTIVO_MS = HORAS_INACTIVIDAD * 60 * 60 * 1000;
 const REFRESCO_MS = 10 * 60 * 1000;
 const revocadas = new Map();
 
 function secreto() {
   const valor = process.env.SESION_SECRETO;
-  if (valor) return valor;
+  if (valor) {
+    if (valor.length < 32) console.warn('SESION_SECRETO tiene menos de 32 caracteres: cámbialo por uno largo y al azar (ver .env.example).');
+    return valor;
+  }
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Falta la variable de entorno SESION_SECRETO');
   }
@@ -20,7 +24,7 @@ export function middlewareSesion() {
     name: 'cruzroja.sesion',
     keys: [secreto()],
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',
     signed: true,
   });

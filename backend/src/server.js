@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { crearPool } from './db.js';
 import { manejadorDeErrores } from './errores.js';
 import { rutasProductos } from './rutas/productos.js';
@@ -19,6 +20,9 @@ import { configuracionPagos } from './stripe.js';
 import { configuracionAdmin } from './admin/sesion.js';
 import { rutasAdmin } from './admin/rutas.js';
 import { modoSms } from './sms.js';
+import { rutasAuth } from './rutas/auth.js';
+import { autenticar } from './seguridad/autenticacion.js';
+import { avisosDeProduccion, crearSeguridad } from './seguridad/arranque.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Servidor ÚNICO de la app. Una pantalla = un archivo en src/rutas/.
@@ -28,6 +32,7 @@ import { modoSms } from './sms.js';
 
 const pool = crearPool();
 const pagos = configuracionPagos();   // Stripe (ver src/stripe.js); sin STRIPE_SECRET_KEY los pagos quedan apagados
+const seguridad = crearSeguridad(pool);
 const admin = configuracionAdmin();   // sitio de administración (ver src/admin/); sin ADMIN_SESION_SECRETO queda apagado
 const app = express();
 
@@ -39,6 +44,11 @@ app.use(helmet({
     directives: { 'upgrade-insecure-requests': process.env.NODE_ENV === 'production' ? [] : null },
   },
 }));
+app.use((req, res, next) => {
+  req.id = randomUUID();
+  res.set('X-Request-Id', req.id);
+  next();
+});
 // Detrás de un proxy (Render, Nginx...) pon TRUST_PROXY=1 para limitar por IP real.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 
@@ -58,6 +68,11 @@ if (pagos.stripe && pagos.webhookSecret) app.use('/stripe/webhook', rutaWebhookS
 
 app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use(express.json({ limit: '16kb' }));
+app.use('/api', autenticar(seguridad));
+app.use('/api', rateLimit({
+  windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => req.dispositivoId ?? ipKeyGenerator(req.ip),
+}));
 
 // Comprobar que el servidor y la base responden.
 app.get('/salud', async (_req, res) => {
@@ -75,11 +90,20 @@ app.use('/api/productos', rutasProductos(pool));                 // 6 · Product
 app.use('/api/pedidos', rutasPedidos(pool, pagos));              // 6 · Productos con causa: comprar con Stripe
 if (admin.activo) app.use('/admin/api', rutasAdmin(pool, pagos, admin));   // 6 · Productos con causa: administrar pedidos
 app.use('/api/citas', rutasCitas(pool));                         // 5 · Citas
-app.use('/api/llamadas', rutasLlamadas(pool));                   // Emergencia y llamada
+const limiteLlamadasNuevas = rateLimit({
+  windowMs: 10 * 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => req.dispositivoId ?? ipKeyGenerator(req.ip),
+});
+app.use('/api/llamadas', (req, res, next) => (req.method === 'POST' && req.path === '/' ? limiteLlamadasNuevas(req, res, next) : next()),
+  rutasLlamadas(pool));                   // Emergencia y llamada
 // Cada alta de dispositivo escribe en la base: límite más estricto que el general.
 app.use('/api/dispositivos',
+  rateLimit({ windowMs: 24 * 60 * 60_000, limit: 200, standardHeaders: 'draft-7', legacyHeaders: false }),
   rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }),
-  rutasDispositivos(pool));                                      // 5 · registro del dispositivo
+  rutasDispositivos(pool, seguridad));
+app.use('/api/auth',
+  rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }),
+  rutasAuth(pool, seguridad));                                      // 5 · registro del dispositivo
 // Cada envío puede costar un SMS: límite más estricto todavía.
 app.use('/api/registro',
   rateLimit({ windowMs: 60_000, limit: 6, standardHeaders: 'draft-7', legacyHeaders: false }),
@@ -93,7 +117,7 @@ app.use((_req, res) => res.status(404).json({ error: 'No encontrado' }));
 app.use(manejadorDeErrores);
 
 const puerto = Number(process.env.PORT ?? 3000);
-app.listen(puerto, (error) => {
+const servidor = app.listen(puerto, (error) => {
   // Express 5 entrega aquí el error si no pudo abrir el puerto (por ejemplo, otro backend ya lo usa).
   if (error) {
     console.error(error.code === 'EADDRINUSE'
@@ -102,6 +126,21 @@ app.listen(puerto, (error) => {
     process.exit(1);
   }
   console.log(`API escuchando en el puerto ${puerto}`);
+  console.log(`Autenticación con JWT en modo ${seguridad.modo}.`);
+  for (const aviso of avisosDeProduccion()) console.warn(`AVISO: ${aviso}`);
+  seguridad.refresco.disponible().then(
+    () => {
+      seguridad.refresco.podar().catch(() => {});
+      setInterval(() => seguridad.refresco.podar().catch(() => {}), 6 * 60 * 60_000).unref();
+    },
+    (falla) => {
+      if (seguridad.modo === 'estricto') {
+        console.error(`Modo estricto sin la tabla refresh_token (${falla.code ?? falla.message}): corre db/22_tokens.sql.`);
+        process.exit(1);
+      }
+      console.warn(`Aún no hay tokens de renovación (${falla.code ?? falla.message}): corre db/22_tokens.sql. Mientras tanto la app sigue funcionando sin ellos.`);
+    }
+  );
   if (!pagos.stripe) {
     console.log('Pagos con Stripe APAGADOS: falta STRIPE_SECRET_KEY en el .env (ver backend/README.md).');
   } else {
@@ -125,3 +164,5 @@ app.listen(puerto, (error) => {
     console.log(`SMS en modo ${modoSms()}${respaldo ? ' (si el envío falla, el código sale aquí)' : ''}.`);
   }
 });
+servidor.requestTimeout = 30_000;
+servidor.headersTimeout = 15_000;

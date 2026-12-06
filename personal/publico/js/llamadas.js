@@ -1,4 +1,4 @@
-const intervaloLlamada = 2000;
+const intervaloLlamada = 1000;
 const intervaloHistorial = 10000;
 
 const camposDeLaFicha = [
@@ -167,26 +167,6 @@ function actualizarDuracion() {
   dato("Duración").textContent = formatearDuracion(fin - actual.inicio.getTime());
 }
 
-function pintarUbicacion(datos) {
-  const lista = el("datos-ubicacion");
-  const enlace = el("enlace-mapa");
-  if (datos.latitud == null || datos.longitud == null) {
-    lista.replaceChildren(crear("dt", {}, "Coordenadas"), crear("dd", {}, "Sin ubicación"));
-    enlace.hidden = true;
-    return;
-  }
-  const latitud = Number(datos.latitud);
-  const longitud = Number(datos.longitud);
-  lista.replaceChildren(
-    crear("dt", {}, "Coordenadas"),
-    crear("dd", {}, `${latitud.toFixed(4)}, ${longitud.toFixed(4)}`),
-    crear("dt", {}, "Precisión"),
-    crear("dd", {}, datos.precisionM == null ? "Sin dato" : `${Number(datos.precisionM)} m`)
-  );
-  enlace.href = `https://www.openstreetmap.org/?mlat=${latitud}&mlon=${longitud}#map=17/${latitud}/${longitud}`;
-  enlace.hidden = false;
-}
-
 function valorMostrado(clave, valor) {
   if (valor == null) return "";
   return clave === "celular" ? formatearTelefono(valor) : valor;
@@ -245,6 +225,36 @@ function pintarFicha(datos) {
   }
 }
 
+function bloqueDatos(titulo, filas) {
+  const lista = crear("dl", { class: "lista-datos" });
+  for (const [nombre, valor] of filas) lista.append(crear("dt", {}, nombre), crear("dd", {}, valor));
+  return crear(
+    "section",
+    { class: "panel" },
+    crear("div", { class: "panel-cabecera" }, crear("h2", {}, titulo)),
+    crear("div", { class: "panel-cuerpo" }, lista)
+  );
+}
+
+function pintarMedicos(medicos) {
+  const m = medicos || {};
+  const bloques = [];
+  if (m.contactoNombre || m.contactoTelefono) {
+    const filas = [];
+    if (m.contactoNombre) filas.push(["Nombre", m.contactoNombre]);
+    if (m.contactoParentesco) filas.push(["Parentesco", m.contactoParentesco]);
+    if (m.contactoTelefono) filas.push(["Teléfono", formatearTelefono(m.contactoTelefono)]);
+    bloques.push(bloqueDatos("Contacto de emergencia", filas));
+  }
+  const datosMedicos = [];
+  if (m.tipoSangre) datosMedicos.push(["Tipo de sangre", m.tipoSangre]);
+  if (m.alergias) datosMedicos.push(["Alergias", m.alergias]);
+  if (datosMedicos.length) bloques.push(bloqueDatos("Datos médicos", datosMedicos));
+  const contenedor = el("datos-medicos");
+  contenedor.replaceChildren(...bloques);
+  contenedor.hidden = bloques.length === 0;
+}
+
 function construirLlamada(datos) {
   limpiarEntrantes();
   actual = { id: datos.id, inicio: new Date(datos.inicio), terminada: false, fin: 0 };
@@ -252,16 +262,10 @@ function construirLlamada(datos) {
   sinGuardar = false;
   tocados.clear();
   el("ficha").replaceChildren();
+  el("datos-medicos").replaceChildren();
   el("transcripcion").replaceChildren();
   el("titulo-llamada").textContent = "Llamada en curso";
   escribirEstado("Sin cambios por guardar.");
-  const devolver = el("devolver");
-  if (datos.telefono) {
-    devolver.href = `tel:${datos.telefono}`;
-    devolver.hidden = false;
-  } else {
-    devolver.hidden = true;
-  }
   mostrar("con");
   actualizarLlamada(datos);
   window.voz.conectar(datos.id);
@@ -269,8 +273,8 @@ function construirLlamada(datos) {
 
 function actualizarLlamada(datos) {
   pintarFranja(datos);
-  pintarUbicacion(datos);
   pintarFicha(datos);
+  pintarMedicos(datos.medicos);
 }
 
 function marcarTerminada() {
@@ -300,6 +304,28 @@ function procesarActual(datos) {
   else mostrar("sin");
 }
 
+function quitarParcial() {
+  const nodo = el("transcripcion").querySelector("li.parcial");
+  if (nodo) nodo.remove();
+}
+
+function pintarParcial(texto) {
+  const lista = el("transcripcion");
+  quitarParcial();
+  const limpio = texto.trim();
+  if (!limpio) return;
+  const alFinal = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+  lista.append(
+    crear("li", { class: "parcial" }, crear("time", {}, ""), crear("div", {}, crear("strong", {}, "Solicitante"), limpio))
+  );
+  if (alFinal) lista.scrollTop = lista.scrollHeight;
+}
+
+document.addEventListener("voz-parcial", (evento) => {
+  if (!actual || actual.terminada || evento.detail.llamada !== actual.id) return;
+  pintarParcial(evento.detail.texto);
+});
+
 async function traerTranscripcion() {
   if (!actual) return;
   const id = actual.id;
@@ -307,6 +333,7 @@ async function traerTranscripcion() {
   if (!ok || !actual || actual.id !== id || !datos.length) return;
   const lista = el("transcripcion");
   const alFinal = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+  quitarParcial();
   for (const linea of datos) {
     ultimaLinea = Math.max(ultimaLinea, linea.id);
     const minutos = String(Math.floor(linea.momento / 60)).padStart(2, "0");

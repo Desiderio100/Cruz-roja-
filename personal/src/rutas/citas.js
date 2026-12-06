@@ -35,6 +35,7 @@ export function rutasCitas(repositorio) {
             estado: c.estado,
             nombre: c.nombre,
             telefono: telefono(c.telefono),
+            alergias: c.alergias,
           })),
       }));
 

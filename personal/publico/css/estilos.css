@@ -215,6 +215,25 @@ a {
   gap: var(--e4);
 }
 
+.columna[hidden] {
+  display: none;
+}
+
+.lista-datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--e2) var(--e4);
+}
+
+.lista-datos dt {
+  color: var(--tinta-suave);
+}
+
+.lista-datos dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .campo {
   margin-bottom: var(--e4);
 }
@@ -321,21 +340,6 @@ a {
   color: var(--tinta-suave);
 }
 
-.datos {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--e1) var(--e4);
-  margin-top: var(--e3);
-}
-
-.datos dt {
-  color: var(--tinta-suave);
-}
-
-.datos dd {
-  font-variant-numeric: tabular-nums;
-}
-
 .transcripcion {
   display: grid;
   gap: var(--e3);
@@ -357,15 +361,25 @@ a {
   line-height: 21px;
 }
 
+.transcripcion li.parcial {
+  opacity: 0.6;
+}
+
 .transcripcion strong {
   display: block;
   font-size: 13px;
 }
 
+.rejilla-tres {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2.4fr);
+}
+
 .video-caja {
   display: grid;
   place-items: center;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 9 / 16;
+  width: min(100%, calc(72vh * 9 / 16));
+  margin: 0 auto;
   overflow: hidden;
   background: #1f2328;
   border-radius: var(--radio);
@@ -379,7 +393,7 @@ a {
 }
 
 .estado-camara {
-  margin-top: var(--e3);
+  margin-top: var(--e1);
 }
 
 .voz-botones {
@@ -495,8 +509,16 @@ table {
   width: 140px;
 }
 
+.col-alergias {
+  width: 220px;
+}
+
 .col-estado {
   width: 130px;
+}
+
+.tabla-alergias {
+  min-width: 980px;
 }
 
 .col-accion {
@@ -654,11 +676,6 @@ dialog::backdrop {
 
 .origen[hidden] {
   display: none;
-}
-
-.enlace-mapa {
-  display: inline-block;
-  margin-top: var(--e3);
 }
 
 .bloque-pestanas {
@@ -844,8 +861,19 @@ dialog::backdrop {
   line-height: 1.3;
 }
 
+@media (max-width: 1180px) {
+  .rejilla-tres {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .rejilla-tres > .columna {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
-  .rejilla {
+  .rejilla,
+  .rejilla-tres {
     grid-template-columns: 1fr;
   }
 

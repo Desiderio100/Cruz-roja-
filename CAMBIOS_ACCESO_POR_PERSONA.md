@@ -39,3 +39,9 @@ Base MySQL 8.0.46 local con el sitio del personal y el backend corriendo, y 25 c
 
 - Las pantallas de la tienda (`/admin`) no cambiaron. Las cuentas de especialista se crean solo con matrícula, sin usuario ni contraseña, así que no pueden entrar a la tienda.
 - La tienda y el sitio del personal comparten la tabla `personal`. El rol nuevo `especialista` no tiene ningún permiso en la tienda.
+
+## Alergias en las citas de nutrición
+
+- Al agendar una cita de Nutrición, la app manda `allergies` (alergias de tipo Alimentos, separadas por coma) solo si la persona las llenó y tiene prendido "Compartir con el operador en llamadas". Psicología no manda nada y el backend ignora el campo aunque llegue.
+- El backend guarda el texto en `cita.alergias` justo después de `cita_agendar`, con `UPDATE cita SET alergias = ? WHERE id = ? AND dispositivo_id = ?`.
+- En "Citas del día" la columna "Alergias" (entre Teléfono y Estado) solo existe en la tabla de Nutrición; queda vacía si la persona no mandó alergias. Psicología se ve igual que antes. Lo ve cada persona según su acceso, igual que el resto de la fila.

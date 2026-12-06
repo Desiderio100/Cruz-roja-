@@ -16,42 +16,43 @@ export function paginaLlamadas({ usuario, token }) {
 
     <dl class="franja" id="franja"></dl>
 
-    <div class="rejilla">
-      <section class="panel" aria-labelledby="titulo-ficha">
+    <div class="rejilla rejilla-tres">
+      <div class="columna">
+        <section class="panel" aria-labelledby="titulo-ficha">
+          <div class="panel-cabecera">
+            <h2 id="titulo-ficha">Ficha de emergencia</h2>
+          </div>
+          <form class="panel-cuerpo" id="ficha" novalidate></form>
+        </section>
+        <div class="columna" id="datos-medicos" hidden></div>
+      </div>
+
+      <section class="panel" aria-labelledby="titulo-camara">
         <div class="panel-cabecera">
-          <h2 id="titulo-ficha">Ficha de emergencia</h2>
+          <h2 id="titulo-camara">Cámara de la persona</h2>
+          <p class="estado-camara" id="camara-estado" role="status"></p>
         </div>
-        <form class="panel-cuerpo" id="ficha" novalidate></form>
+        <div class="panel-cuerpo">
+          <div class="video-caja">
+            <video id="video-persona" autoplay playsinline muted hidden></video>
+            <p id="video-vacio">Sin video.</p>
+          </div>
+        </div>
       </section>
 
       <div class="columna">
         <section class="panel" aria-labelledby="titulo-voz">
           <div class="panel-cabecera">
-            <h2 id="titulo-voz">Voz y cámara</h2>
+            <h2 id="titulo-voz">Voz</h2>
             <p id="voz-estado" role="status">Sin llamada.</p>
           </div>
           <div class="panel-cuerpo">
-            <div class="video-caja">
-              <video id="video-persona" autoplay playsinline muted hidden></video>
-              <p id="video-vacio">Sin video.</p>
-            </div>
-            <p class="estado-camara" id="camara-estado" role="status"></p>
             <div class="voz-botones">
               <button type="button" class="boton" id="voz-sonido" hidden>Activar sonido</button>
               <button type="button" class="boton" id="voz-microfono">Silenciar micrófono</button>
               <button type="button" class="boton boton-primario" id="voz-camara" disabled>Pedir cámara</button>
             </div>
             <div id="voz-audio" hidden></div>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="titulo-mapa">
-          <div class="panel-cabecera">
-            <h2 id="titulo-mapa">Ubicación de la persona</h2>
-          </div>
-          <div class="panel-cuerpo">
-            <dl class="datos" id="datos-ubicacion"></dl>
-            <a class="enlace-mapa" id="enlace-mapa" href="#" target="_blank" rel="noopener" hidden>Abrir en el mapa</a>
           </div>
         </section>
 
@@ -88,7 +89,6 @@ export function paginaLlamadas({ usuario, token }) {
 <footer class="acciones" id="acciones" hidden>
   <div class="acciones-contenido">
     <p class="estado-guardado" id="estado-guardado" role="status">Sin cambios por guardar.</p>
-    <a class="boton" id="devolver" href="#">Devolver llamada</a>
     <button type="button" class="boton" id="finalizar">Finalizar llamada</button>
     <button type="submit" class="boton boton-primario" form="ficha">Guardar ficha</button>
   </div>
