@@ -548,13 +548,17 @@ BEGIN
           CROSS JOIN (SELECT 'SELECT' AS permiso UNION ALL SELECT 'INSERT') p;
         -- pagos con Stripe (08_pedidos.sql): el pedido se crea y se actualiza, nunca se borra;
         -- los avisos de Stripe y la transcripción de la llamada (10 y 11) son de solo agregar.
+        -- Los tokens de renovación (22) sí se borran: cada uno se usa una sola vez.
         -- El 03 solo los da si esas tablas ya existen.
         INSERT INTO zz_esperado
         SELECT e.tabla, e.permiso
           FROM (SELECT 'pedido' AS tabla, 'SELECT' AS permiso UNION ALL SELECT 'pedido', 'INSERT'
                 UNION ALL SELECT 'pedido', 'UPDATE' UNION ALL SELECT 'evento_stripe', 'SELECT'
                 UNION ALL SELECT 'evento_stripe', 'INSERT' UNION ALL SELECT 'transcripcion', 'SELECT'
-                UNION ALL SELECT 'transcripcion', 'INSERT') e
+                UNION ALL SELECT 'transcripcion', 'INSERT'
+                -- tokens de renovación (22_tokens.sql): se rotan y se borran al usarse
+                UNION ALL SELECT 'refresh_token', 'SELECT' UNION ALL SELECT 'refresh_token', 'INSERT'
+                UNION ALL SELECT 'refresh_token', 'UPDATE' UNION ALL SELECT 'refresh_token', 'DELETE') e
          WHERE EXISTS (SELECT 1 FROM information_schema.TABLES t
                         WHERE t.table_schema = 'cruzroja'
                           AND CONVERT(t.table_name USING utf8mb4) COLLATE utf8mb4_bin = e.tabla);
