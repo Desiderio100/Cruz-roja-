@@ -84,14 +84,14 @@ struct TarjetaDelegacion: View {
                 .foregroundStyle(.secondary)
         }
         .tarjeta()
-        .alert("¿Llamar de verdad?",
+        .alert("¿Llamar ahora?",
                isPresented: Binding(get: { porMarcar != nil }, set: { if !$0 { porMarcar = nil } })) {
             Button("Llamar", role: .destructive) {
                 if let porMarcar { abrirURL(Telefono.url(porMarcar)) }
             }
             Button("Cancelar", role: .cancel) { }
         } message: {
-            Text("Esta es una versión de desarrollo. El \(Telefono.paraMostrar(porMarcar ?? "")) es una línea REAL de Cruz Roja: no la marques para probar. (En la versión publicada no se pregunta.)")
+            Text("Vas a llamar al \(Telefono.paraMostrar(porMarcar ?? "")).")
         }
     }
 

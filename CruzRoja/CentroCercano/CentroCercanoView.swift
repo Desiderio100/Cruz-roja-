@@ -1,7 +1,8 @@
 // Centro más cercano (HU11 · Delegación según mi ubicación).
 //   • Arriba, "Tu delegación": a quién llamar según tu zona (DirectorioDelegaciones, datos de la base).
 //   • Después, el centro más cercano para llegar en persona, con el mapa y la lista de todos.
-// Todo sale del mismo directorio de delegaciones de la base, guardado en el teléfono.
+// Todo sale del mismo directorio de delegaciones de la base, guardado en el teléfono, y de la
+// ubicación REAL de la persona (GPS): funciona con y sin internet.
 // El botón de Emergencia de la pantalla principal usa la misma delegación para el respaldo telefónico.
 
 import SwiftUI
@@ -14,9 +15,6 @@ struct CentroCercanoView: View {
     @Environment(Internet.self) private var internet
     @Environment(DirectorioDelegaciones.self) private var directorio
     @State private var camara: MapCameraPosition = .region(.monterrey)
-    @State private var prueba = false
-    /// Delegación cuya ciudad se está simulando (prueba de cambio de zona), o `nil`.
-    @State private var ciudadSimulada: Int?
     /// Último centro que te tocó, por si abres la app sin señal de GPS.
     @AppStorage("ultimoCentroCercano") private var ultimoCentroId = ""
 
@@ -40,7 +38,6 @@ struct CentroCercanoView: View {
                     TarjetaDelegacion()
                     TarjetaCentroCercano(centro: cercano, metros: distancia(a: cercano))
                     listaCentros
-                    seccionPrueba
                 }
                 .padding()
             }
@@ -51,8 +48,11 @@ struct CentroCercanoView: View {
             ultimoCentroId = nuevo.id
             enfocar(nuevo)
         }
-        .onAppear { if let cercano { enfocar(cercano) } }
-        .task(id: prueba) { await correrPrueba() }
+        .onAppear {
+            // Sin ubicación no hay centro más cercano: la primera vez se pide el permiso aquí mismo.
+            if ubicacion.permiso == .notDetermined { ubicacion.pedirPermiso() }
+            if let cercano { enfocar(cercano) }
+        }
     }
 
     // MARK: Mapa satelital
@@ -153,78 +153,6 @@ struct CentroCercanoView: View {
         }
         .tarjeta()
     }
-
-    // MARK: Prueba para presentar
-
-    private var seccionPrueba: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle("Simular recorrido por Monterrey", isOn: $prueba)
-                .tint(Color.rojoCruzRoja)
-                .font(.subheadline.bold())
-            Text("Para presentar: tu ubicación se mueve sola por Monterrey, como en carro.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Divider().padding(.vertical, 4)
-
-            Menu {
-                ForEach(directorio.delegaciones) { delegacion in
-                    Button(delegacion.estado) { simularCiudad(de: delegacion) }
-                }
-                if ciudadSimulada != nil {
-                    Divider()
-                    Button("Usar mi ubicación real") {
-                        ciudadSimulada = nil
-                        ubicacion.detenerSimulacion()
-                    }
-                }
-            } label: {
-                Label("Simular que estás en otra ciudad", systemImage: "airplane")
-                    .font(.subheadline.bold())
-            }
-            Text("Para probar que tu delegación cambia sola al moverte de zona.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .tarjeta()
-    }
-
-    /// Pone tu ubicación cerca de una delegación, como si hubieras viajado a esa ciudad.
-    private func simularCiudad(de delegacion: Delegacion) {
-        ciudadSimulada = delegacion.id
-        prueba = false
-        ubicacion.simular(CLLocationCoordinate2D(latitude: delegacion.latitud + 0.01,
-                                                 longitude: delegacion.longitud - 0.01))
-        withAnimation {
-            camara = .region(MKCoordinateRegion(center: delegacion.coordenada,
-                                                latitudinalMeters: 20_000, longitudinalMeters: 20_000))
-        }
-    }
-
-    /// Modo presentación: mueve la ubicación simulada de un centro a otro cada 1.5 s.
-    private func correrPrueba() async {
-        guard prueba else {
-            if ciudadSimulada == nil { ubicacion.detenerSimulacion() }
-            return
-        }
-        ciudadSimulada = nil
-        // Solo los centros de la zona metropolitana (a menos de 60 km del centro de Monterrey).
-        let paradas = centros
-            .filter { $0.distancia(desde: MKCoordinateRegion.monterrey.center) < 60_000 }
-            .map { CLLocationCoordinate2D(latitude: $0.latitud + 0.006, longitude: $0.longitud - 0.004) }
-        guard paradas.count > 1 else { return }
-        let pasosPorTramo = 8
-        var i = 0
-        while !Task.isCancelled {
-            let desde = paradas[(i / pasosPorTramo) % paradas.count]
-            let hasta = paradas[(i / pasosPorTramo + 1) % paradas.count]
-            let t = Double(i % pasosPorTramo) / Double(pasosPorTramo)
-            ubicacion.simular(CLLocationCoordinate2D(latitude: desde.latitude + (hasta.latitude - desde.latitude) * t,
-                                                     longitude: desde.longitude + (hasta.longitude - desde.longitude) * t))
-            i += 1
-            try? await Task.sleep(for: .seconds(1.5))
-        }
-    }
 }
 
 // MARK: - Tarjetas
@@ -242,8 +170,8 @@ private struct TarjetaCentroCercano: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Sin ubicación mostramos el último centro que te tocó, y lo decimos.
-            Text(ubicacion.coordenada == nil && centro != nil ? "ÚLTIMO CENTRO CERCANO CONOCIDO" : "TU CENTRO MÁS CERCANO")
+            // Sin ubicación (o con una vieja) mostramos el último centro que te tocó, y lo decimos.
+            Text(titulo)
                 .font(.caption.bold())
                 .foregroundStyle(Color.rojoCruzRoja)
 
@@ -286,9 +214,18 @@ private struct TarjetaCentroCercano: View {
                     .font(.footnote.bold())
                     .foregroundStyle(Color.rojoCruzRoja)
                     .frame(maxWidth: .infinity)
+            } else if ubicacion.tienePermiso {
+                // Ya hay permiso: solo falta la primera lectura del GPS (no necesita internet).
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Buscando tu ubicación…").font(.title3.bold())
+                }
+                Text("Si estás bajo techo, acércate a una ventana para que el GPS te encuentre.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("Aún no sabemos tu zona").font(.title3.bold())
-                Text("Activa tu ubicación o prende la prueba de abajo.")
+                Text("Activa tu ubicación para saber cuál es el centro de Cruz Roja más cercano.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -296,6 +233,13 @@ private struct TarjetaCentroCercano: View {
         .tarjeta()
         .sheet(isPresented: $viendoRutasSinInternet) { RutasSinInternetView() }
         .onChange(of: metros) { _, nuevo in revisarSiTeAcercas(nuevo) }
+    }
+
+    private var titulo: String {
+        guard centro != nil else { return "TU CENTRO MÁS CERCANO" }
+        if ubicacion.coordenada == nil { return "ÚLTIMO CENTRO CERCANO CONOCIDO" }
+        if ubicacion.esAntigua { return "SEGÚN TU ÚLTIMA UBICACIÓN · BUSCANDO GPS" }
+        return "TU CENTRO MÁS CERCANO"
     }
 
     /// Compara la distancia nueva con la anterior para decir si vas bien.
