@@ -100,4 +100,48 @@ struct EmergenciaTests {
         #expect(primera.coincideEnDatosEsenciales(con: equivalente))
         #expect(!primera.coincideEnDatosEsenciales(con: diferente))
     }
+
+    // MARK: Ficha con IA en texto (FichaIATexto) · datos inventados
+
+    @Test("Lee las cinco líneas del modelo y deja vacío lo que no se dijo")
+    func leerRespuestaDelModelo() {
+        let ficha = FichaIATexto.leer("""
+        MOTIVO: Choque de dos autos
+        LESIONADOS: 2
+        LESION: Herida en la cabeza
+        LUGAR: Avenida de Prueba y Calle Ejemplo, Centro
+        COMENTARIOS: -
+        """)
+        #expect(ficha.motivo == "Choque de dos autos")
+        #expect(ficha.numLesionados == 2)
+        #expect(ficha.lesionPrincipal == "Herida en la cabeza")
+        #expect(ficha.lugar == "Avenida de Prueba y Calle Ejemplo, Centro")
+        #expect(ficha.comentarios == nil)
+        #expect(ficha.estaCompleta)
+    }
+
+    @Test("Tolera acentos, negritas, números en palabras y frases como 'no se dijo'")
+    func leerRespuestaConFormatoLibre() {
+        let ficha = FichaIATexto.leer("""
+        Aquí está la ficha:
+        **1. Motivo:** Caída en casa
+        **Lesionados:** una persona
+        **Lesión principal:** No se dijo.
+        **Lugar:** "Calle de Prueba 120"
+        """)
+        #expect(ficha.motivo == "Caída en casa")
+        #expect(ficha.numLesionados == 1)
+        #expect(ficha.lesionPrincipal == nil)
+        #expect(ficha.lugar == "Calle de Prueba 120")
+        #expect(FichaIATexto.leer("LESIONADOS: ninguno").numLesionados == 0)
+        #expect(FichaIATexto.leer("LESIONADOS: no hay lesionados").numLesionados == 0)
+        #expect(FichaIATexto.leer("LESIONADOS: no se dijo").numLesionados == nil)
+    }
+
+    @Test("Una negativa del modelo no manda nada y los textos largos se recortan al límite del servidor")
+    func respuestaSinDatosYRecorte() {
+        #expect(FichaIATexto.leer("Lo siento, no puedo ayudar con eso.").estaVacia)
+        let largo = String(repeating: "a", count: 400)
+        #expect(FichaIATexto.leer("LUGAR: \(largo)").lugar?.count == FichaIATexto.maximoLugar)
+    }
 }
