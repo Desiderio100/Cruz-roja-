@@ -86,7 +86,7 @@ enum PagoStripe {
             }
         }
         #else
-        alTerminar(.fallido("Los pagos con tarjeta todavía no están activados en esta versión de la app."))
+        alTerminar(.fallido("Por ahora no se puede pagar con tarjeta desde la app."))
         #endif
     }
 

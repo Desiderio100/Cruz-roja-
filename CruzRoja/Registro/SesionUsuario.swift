@@ -82,7 +82,7 @@ final class SesionUsuario {
         almacen.set(false, forKey: Self.claveRegistro)
     }
 
-    /// Solo para pruebas: borra los datos y vuelve a mostrar la configuración inicial.
+    /// Mi perfil › "Borrar mis datos de este iPhone": borra los datos y vuelve a mostrar la configuración inicial.
     func reiniciar() {
         Perfil.borrar()
         Dispositivo.compartido.olvidar()

@@ -58,14 +58,6 @@ struct VerificacionView: View {
                 Text("El código vence en 5 minutos.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-
-                #if DEBUG
-                Label("En desarrollo no se manda SMS: el código aparece en la terminal donde corre el backend (npm run dev).",
-                      systemImage: "terminal")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .tarjeta()
-                #endif
             }
             .padding(.horizontal, Medida.margen)
             .padding(.bottom, 24)

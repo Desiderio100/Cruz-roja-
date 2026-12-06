@@ -22,7 +22,7 @@ struct PerfilView: View {
                         Text("Permisos").font(.headline)
                         ListaPermisos()
                     }
-                    Button("Reiniciar configuración inicial") { confirmarReinicio = true }
+                    Button("Borrar mis datos de este iPhone") { confirmarReinicio = true }
                         .buttonStyle(BotonTexto())
                 }
                 .padding(.horizontal, Medida.margen)
@@ -42,7 +42,7 @@ struct PerfilView: View {
                     cerrar()
                 }
             } message: {
-                Text("Se borran tu nombre, tu teléfono, tu ficha médica y el registro de este dispositivo. Sirve para probar el registro desde cero.")
+                Text("Se borran tu nombre, tu teléfono, tu ficha médica y el registro de este dispositivo. Después puedes volver a crear tu cuenta.")
             }
         }
     }
@@ -80,7 +80,7 @@ struct PerfilView: View {
         .tarjeta()
     }
 
-    /// Acceso a "Mi ficha médica", con cuánto está completa. Es opcional: sin ficha solo invita a llenarla.
+    /// Acceso a "Mi ficha médica", con la fecha de su última actualización. Es opcional: sin ficha solo invita a llenarla.
     private var fichaMedica: some View {
         NavigationLink {
             MiFichaMedicaView()
@@ -106,8 +106,8 @@ struct PerfilView: View {
 
     private var resumenFicha: String {
         guard let ficha = fichas.first else { return "Opcional · ayuda a los paramédicos en una emergencia" }
-        let borrador = BorradorFicha(desde: ficha, nombre: Perfil.nombre, telefono: Perfil.telefono)
-        return "Completa al \(ReglasFicha.porcentaje(de: borrador)) %"
+        let fecha = ficha.actualizadaEn.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "es_MX")))
+        return "Actualizada el \(fecha)"
     }
 }
 
