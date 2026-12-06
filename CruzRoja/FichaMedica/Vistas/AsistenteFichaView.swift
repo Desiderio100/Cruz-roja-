@@ -45,7 +45,7 @@ private struct ContenidoAsistente: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         EncabezadoAsistente(paso: vm.paso, numero: vm.numeroPaso, total: vm.totalPasos,
-                                            progreso: vm.progresoPasos, porcentaje: vm.porcentaje)
+                                            progreso: vm.progresoPasos)
                             .id("arriba")
                         if vm.modo == .registro && vm.esPrimerPaso {
                             Text("Todo es opcional. Lo que llenes ayuda a los paramédicos si algún día pides ayuda. Puedes completarlo después desde Mi perfil.")
@@ -63,18 +63,27 @@ private struct ContenidoAsistente: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { botones }
-            .pantalla(vm.modo == .registro ? "Tu ficha médica" : "Editar ficha médica", grande: false)
+            .pantalla("Tu ficha médica", grande: false)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
+                    // Sin nada escrito sale directo; si ya llenó algo, pregunta para no perderlo.
                     Button(vm.modo == .registro ? "Omitir por ahora" : "Cancelar") {
-                        if vm.modo == .edicion && vm.hayCambios { confirmarSalida = true } else { alTerminar() }
+                        if vm.hayCambios { confirmarSalida = true } else { alTerminar() }
+                    }
+                }
+                // En edición se guarda desde cualquier sección, sin recorrer todos los pasos.
+                if vm.modo == .edicion && !vm.esUltimoPaso {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Guardar") { guardarYSalir() }
+                            .disabled(!vm.hayCambios)
                     }
                 }
             }
-            .confirmationDialog("¿Salir sin guardar los cambios?", isPresented: $confirmarSalida,
-                                titleVisibility: .visible) {
+            .confirmationDialog(vm.modo == .registro ? "¿Entrar sin guardar tu ficha?" : "¿Salir sin guardar los cambios?",
+                                isPresented: $confirmarSalida, titleVisibility: .visible) {
+                Button(vm.modo == .registro ? "Guardar lo que llené" : "Guardar cambios") { guardarYSalir() }
                 Button("Salir sin guardar", role: .destructive) { alTerminar() }
-                Button("Seguir editando", role: .cancel) { }
+                Button(vm.modo == .registro ? "Seguir llenando" : "Seguir editando", role: .cancel) { }
             }
             .alert("No se pudo guardar", isPresented: Binding(get: { vm.errorAlGuardar != nil },
                                                                set: { if !$0 { vm.errorAlGuardar = nil } })) {
@@ -83,6 +92,7 @@ private struct ContenidoAsistente: View {
                 Text(vm.errorAlGuardar ?? "")
             }
         }
+        .ocultarEnSelector()
     }
 
     /// Regresar · Continuar (o Guardar) · Omitir esta sección.
@@ -95,7 +105,7 @@ private struct ContenidoAsistente: View {
                 }
                 Button {
                     if vm.esUltimoPaso {
-                        if vm.guardar(en: contexto) { alTerminar() }
+                        guardarYSalir()
                     } else {
                         vm.continuar()
                     }
@@ -122,6 +132,11 @@ private struct ContenidoAsistente: View {
         .padding(.top, 10)
         .padding(.bottom, 6)
         .background(.bar)
+    }
+
+    /// Guarda y cierra. Si algo escrito no es válido, se queda en el paso que lo tiene y lo marca.
+    private func guardarYSalir() {
+        if vm.guardar(en: contexto) { alTerminar() }
     }
 }
 

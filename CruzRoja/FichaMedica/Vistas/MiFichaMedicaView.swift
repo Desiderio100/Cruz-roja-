@@ -32,6 +32,7 @@ struct MiFichaMedicaView: View {
             .padding(.horizontal, Medida.margen)
             .padding(.bottom, 24)
         }
+        .ocultarEnSelector()
         .pantalla("Mi ficha médica", grande: false)
         .task(id: ficha?.protegerConFaceID) {
             if vm.necesitaDesbloqueo(ficha) { await vm.desbloquear() }
@@ -119,29 +120,22 @@ struct ContenidoFicha: View {
         medicamentos
         contactos
         otrosDatos
-        adicional
         privacidad
         AvisoNoVerificada()
     }
 
-    // Nombre, edad, foto, cuánto está completa y cuándo se actualizó.
+    // Nombre y cuándo se actualizó.
     private var encabezado: some View {
-        HStack(spacing: 14) {
-            FotoCircular(datos: b.foto, tamano: 72)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(presentacion.nombreYEdad).font(.title3.bold())
-                Text("Completa al \(ReglasFicha.porcentaje(de: b)) %")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.rojoCruzRoja)
-                Text("Actualizada \(ficha.actualizadaEn.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Locale(identifier: "es_MX"))))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(presentacion.nombre).font(.title3.bold())
+            Text("Actualizada \(ficha.actualizadaEn.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Locale(identifier: "es_MX"))))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // Tipo de sangre y aviso de alergia grave, grandes y arriba.
+    // Tipo de sangre, grande y arriba.
     private var destacados: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -155,20 +149,6 @@ struct ContenidoFicha: View {
             }
             .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
             .tarjeta()
-
-            if presentacion.hayAlergiaImportante {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Alergia grave", systemImage: "exclamationmark.triangle.fill").font(.caption.bold())
-                    Text(presentacion.alergiasOrdenadas.first?.nombre ?? "")
-                        .font(.headline)
-                        .lineLimit(2)
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
-                .padding()
-                .background(Color.rojoCruzRoja, in: RoundedRectangle(cornerRadius: Medida.radio, style: .continuous))
-                .accessibilityElement(children: .combine)
-            }
         }
     }
 
@@ -177,18 +157,11 @@ struct ContenidoFicha: View {
             if let estado = presentacion.estado(b.alergias, ninguna: "Ninguna alergia conocida") {
                 EtiquetaEstado(dato: estado).font(.subheadline)
             } else {
-                ForEach(presentacion.alergiasOrdenadas) { a in
+                ForEach(b.alergias.elementos) { a in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Image(systemName: a.categoria.icono)
                             Text(a.nombre).font(.headline)
-                            Spacer()
-                            Text(a.gravedad.nombre)
-                                .font(.caption.bold())
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(a.gravedad.esImportante ? Color.rojoCruzRoja : Color.gray.opacity(0.25),
-                                            in: Capsule())
-                                .foregroundStyle(a.gravedad.esImportante ? Color.white : Color.primary)
                         }
                         Text(a.reaccion.isEmpty ? a.categoria.nombre : "\(a.categoria.nombre) · \(a.reaccion)")
                             .font(.subheadline).foregroundStyle(.secondary)
@@ -204,8 +177,6 @@ struct ContenidoFicha: View {
             ListaConEstado(titulo: "Enfermedades crónicas", lista: b.enfermedades, ninguna: "No tiene", presentacion: presentacion)
             ListaConEstado(titulo: "Condiciones preexistentes", lista: b.condiciones, ninguna: "No tiene", presentacion: presentacion)
             ListaConEstado(titulo: "Discapacidades", lista: b.discapacidades, ninguna: "No tiene", presentacion: presentacion)
-            ListaConEstado(titulo: "Dispositivos médicos", lista: b.dispositivos, ninguna: "No usa", presentacion: presentacion)
-            ListaConEstado(titulo: "Cirugías previas", lista: b.cirugias, ninguna: "Ninguna", presentacion: presentacion)
         }
     }
 
@@ -217,7 +188,8 @@ struct ContenidoFicha: View {
                 ForEach(b.medicamentos.elementos) { m in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(m.nombre).font(.headline)
-                        let detalle = [m.dosis, m.frecuencia].filter { !$0.isEmpty }.joined(separator: " · ")
+                        let detalle = [m.dosis, m.recordatorio ? "Recordatorio \(m.horasTexto)" : ""]
+                            .filter { !$0.isEmpty }.joined(separator: " · ")
                         if !detalle.isEmpty { Text(detalle).font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
@@ -254,39 +226,16 @@ struct ContenidoFicha: View {
     private var otrosDatos: some View {
         SeccionFicha(titulo: "Datos personales y médicos", icono: "person.text.rectangle", paso: .personal, editar: editar) {
             FilaDato(titulo: "Teléfono", dato: presentacion.texto(b.telefono))
-            FilaDato(titulo: "Nacimiento", dato: presentacion.nacimiento)
             FilaDato(titulo: "Sexo", dato: presentacion.opcion(b.sexo?.nombre))
-            FilaDato(titulo: "Correo", dato: presentacion.texto(b.correo))
             FilaDato(titulo: "Peso", dato: presentacion.peso)
             FilaDato(titulo: "Estatura", dato: presentacion.estatura)
-            FilaDato(titulo: "Embarazo", dato: b.embarazo == .desconozco ? .desconozco : presentacion.opcion(b.embarazo?.nombre))
-            FilaDato(titulo: "Donador de órganos", dato: presentacion.opcion(b.donador?.nombre))
-        }
-    }
-
-    private var adicional: some View {
-        SeccionFicha(titulo: "Información adicional", icono: "cross.case", paso: .adicional, editar: editar) {
-            FilaDato(titulo: "Seguro médico", dato: presentacion.texto(b.seguroMedico))
-            FilaDato(titulo: "Póliza", dato: presentacion.texto(b.numeroPoliza))
-            FilaDato(titulo: "Hospital", dato: presentacion.texto(b.hospitalPreferencia))
-            FilaDato(titulo: "Médico de cabecera", dato: presentacion.texto(b.medicoCabecera))
-            FilaDato(titulo: "Teléfono del médico", dato: presentacion.texto(b.telefonoMedico.isEmpty ? "" : Telefono.paraMostrar(b.telefonoMedico)))
-            FilaDato(titulo: "Idioma", dato: presentacion.texto(b.idiomaPreferido))
-            if !b.observaciones.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Observaciones para los paramédicos").font(.subheadline).foregroundStyle(.secondary)
-                    Text(b.observaciones).font(.subheadline.weight(.semibold))
-                }
-            } else {
-                FilaDato(titulo: "Observaciones", dato: .noProporcionado)
-            }
         }
     }
 
     private var privacidad: some View {
         SeccionFicha(titulo: "Privacidad", icono: "lock.shield", paso: .privacidad, editar: editar) {
             if b.compartirConPersonal, let fecha = ficha.consentimientoFecha {
-                Label("Autorizaste que el personal de Cruz Roja la vea en una emergencia (\(fecha.formatted(.dateTime.day().month().year().locale(Locale(identifier: "es_MX")))))",
+                Label("Compartes tu ficha con el operador en llamadas (\(fecha.formatted(.dateTime.day().month().year().locale(Locale(identifier: "es_MX")))))",
                       systemImage: "checkmark.shield.fill")
                     .font(.subheadline).foregroundStyle(.green)
             } else {

@@ -11,7 +11,6 @@ struct AlergiaBorrador: Identifiable, Equatable {
     var id = UUID()
     var categoria: CategoriaAlergia = .medicamento
     var nombre = ""
-    var gravedad: GravedadAlergia = .desconocida
     var reaccion = ""
 }
 
@@ -20,6 +19,24 @@ struct MedicamentoBorrador: Identifiable, Equatable {
     var nombre = ""
     var dosis = ""
     var frecuencia = ""
+    var recordatorio = false
+    var horas: [Int] = []
+
+    var horasTexto: String {
+        horas.sorted().map(Self.textoHora).joined(separator: ", ")
+    }
+
+    var horasRaw: String {
+        horas.sorted().map { String($0) }.joined(separator: ",")
+    }
+
+    static func leerHoras(_ raw: String) -> [Int] {
+        raw.split(separator: ",").compactMap { Int($0) }.filter { (0..<1440).contains($0) }.sorted()
+    }
+
+    static func textoHora(_ minutos: Int) -> String {
+        String(format: "%d:%02d", minutos / 60, minutos % 60)
+    }
 }
 
 struct ContactoBorrador: Identifiable, Equatable {
@@ -28,43 +45,26 @@ struct ContactoBorrador: Identifiable, Equatable {
     var parentesco: Parentesco?
     var telefonoPrincipal = ""
     var telefonoSecundario = ""
-    var recibeNotificaciones = true
 }
 
 struct BorradorFicha: Equatable {
     // Personal. Nombre y teléfono vienen de `Perfil`: el teléfono solo se muestra (se verificó por SMS).
     var nombre = ""
     var telefono = ""
-    var fechaNacimiento: Date?
     var sexo: Sexo?
-    var correo = ""
-    var foto: Data?
 
     // Médica
     var tipoSangre: TipoSangre?
     var pesoTexto = ""
     var estaturaTexto = ""
-    var embarazo: Embarazo?
-    var donador: DonadorOrganos?
     var enfermedades = ListaRespondida<String>()
     var condiciones = ListaRespondida<String>()
     var discapacidades = ListaRespondida<String>()
-    var cirugias = ListaRespondida<String>()
-    var dispositivos = ListaRespondida<String>()
     var medicamentos = ListaRespondida<MedicamentoBorrador>()
 
     // Alergias y contactos
     var alergias = ListaRespondida<AlergiaBorrador>()
     var contactos: [ContactoBorrador] = []
-
-    // Adicional
-    var seguroMedico = ""
-    var numeroPoliza = ""
-    var hospitalPreferencia = ""
-    var medicoCabecera = ""
-    var telefonoMedico = ""
-    var idiomaPreferido = ""
-    var observaciones = ""
 
     // Privacidad
     var compartirConPersonal = false
@@ -81,44 +81,33 @@ struct BorradorFicha: Equatable {
     init(desde ficha: FichaMedica?, nombre: String, telefono: String) {
         self.init(nombre: nombre, telefono: telefono)
         guard let ficha else { return }
-        fechaNacimiento = ficha.fechaNacimiento
-        sexo = ficha.sexoRaw.flatMap(Sexo.init(rawValue:))
-        correo = ficha.correo ?? ""
-        foto = ficha.foto
+        sexo = ficha.sexoRaw.flatMap(Sexo.init(guardado:))
         tipoSangre = ficha.tipoSangreRaw.flatMap(TipoSangre.init(rawValue:))
         pesoTexto = ficha.pesoKg.map(Self.textoNumero) ?? ""
         estaturaTexto = ficha.estaturaCm.map(Self.textoNumero) ?? ""
-        embarazo = ficha.embarazoRaw.flatMap(Embarazo.init(rawValue:))
-        donador = ficha.donadorRaw.flatMap(DonadorOrganos.init(rawValue:))
         enfermedades = Self.lista(ficha.enfermedadesEstadoRaw, ficha.enfermedades)
         condiciones = Self.lista(ficha.condicionesEstadoRaw, ficha.condiciones)
         discapacidades = Self.lista(ficha.discapacidadesEstadoRaw, ficha.discapacidades)
-        cirugias = Self.lista(ficha.cirugiasEstadoRaw, ficha.cirugias)
-        dispositivos = Self.lista(ficha.dispositivosEstadoRaw, ficha.dispositivos)
+        let estadoMedicamentos = Self.estado(ficha.medicamentosEstadoRaw)
         medicamentos = ListaRespondida(
-            estado: Self.estado(ficha.medicamentosEstadoRaw),
+            estado: estadoMedicamentos == .desconozco ? .sinResponder : estadoMedicamentos,
             elementos: ficha.medicamentos.sorted { $0.orden < $1.orden }.map {
-                MedicamentoBorrador(nombre: $0.nombre, dosis: $0.dosis ?? "", frecuencia: $0.frecuencia ?? "")
+                let horas = MedicamentoBorrador.leerHoras($0.horasRaw)
+                return MedicamentoBorrador(nombre: $0.nombre, dosis: $0.dosis ?? "", frecuencia: $0.frecuencia ?? "",
+                                           recordatorio: $0.recordatorioActivo && !horas.isEmpty, horas: horas)
             })
+        let estadoAlergias = Self.estado(ficha.alergiasEstadoRaw)
         alergias = ListaRespondida(
-            estado: Self.estado(ficha.alergiasEstadoRaw),
-            elementos: ficha.alergias.sorted { $0.orden < $1.orden }.map {
-                AlergiaBorrador(categoria: CategoriaAlergia(rawValue: $0.categoriaRaw) ?? .otra, nombre: $0.nombre,
-                                gravedad: GravedadAlergia(rawValue: $0.gravedadRaw) ?? .desconocida,
-                                reaccion: $0.reaccion ?? "")
+            estado: estadoAlergias == .desconozco ? .sinResponder : estadoAlergias,
+            elementos: ficha.alergias.sorted { $0.orden < $1.orden }.compactMap { a in
+                CategoriaAlergia(rawValue: a.categoriaRaw).map {
+                    AlergiaBorrador(categoria: $0, nombre: a.nombre, reaccion: a.reaccion ?? "")
+                }
             })
         contactos = ficha.contactos.sorted { $0.orden < $1.orden }.map {
             ContactoBorrador(nombre: $0.nombre, parentesco: $0.parentescoRaw.flatMap(Parentesco.init(rawValue:)),
-                             telefonoPrincipal: $0.telefonoPrincipal, telefonoSecundario: $0.telefonoSecundario ?? "",
-                             recibeNotificaciones: $0.recibeNotificaciones)
+                             telefonoPrincipal: $0.telefonoPrincipal, telefonoSecundario: $0.telefonoSecundario ?? "")
         }
-        seguroMedico = ficha.seguroMedico ?? ""
-        numeroPoliza = ficha.numeroPoliza ?? ""
-        hospitalPreferencia = ficha.hospitalPreferencia ?? ""
-        medicoCabecera = ficha.medicoCabecera ?? ""
-        telefonoMedico = ficha.telefonoMedico ?? ""
-        idiomaPreferido = ficha.idiomaPreferido ?? ""
-        observaciones = ficha.observaciones ?? ""
         compartirConPersonal = ficha.compartirConPersonal
         protegerConFaceID = ficha.protegerConFaceID
     }
@@ -128,34 +117,29 @@ struct BorradorFicha: Equatable {
     /// Copia el borrador a la ficha. Los elementos de las listas se reemplazan completos.
     /// Llama esto solo si `ReglasFicha.errores(de:)` está vacío.
     func aplicar(a ficha: FichaMedica, en contexto: ModelContext, ahora: Date = .now) {
-        ficha.fechaNacimiento = fechaNacimiento
         ficha.sexoRaw = sexo?.rawValue
-        ficha.correo = Self.limpio(correo)
-        ficha.foto = foto
         ficha.tipoSangreRaw = tipoSangre?.rawValue
         ficha.pesoKg = ReglasFicha.numero(pesoTexto)
         ficha.estaturaCm = ReglasFicha.numero(estaturaTexto)
-        ficha.embarazoRaw = embarazo?.rawValue
-        ficha.donadorRaw = donador?.rawValue
 
         (ficha.enfermedadesEstadoRaw, ficha.enfermedades) = Self.guardable(enfermedades)
         (ficha.condicionesEstadoRaw, ficha.condiciones) = Self.guardable(condiciones)
         (ficha.discapacidadesEstadoRaw, ficha.discapacidades) = Self.guardable(discapacidades)
-        (ficha.cirugiasEstadoRaw, ficha.cirugias) = Self.guardable(cirugias)
-        (ficha.dispositivosEstadoRaw, ficha.dispositivos) = Self.guardable(dispositivos)
 
         ficha.medicamentos.forEach(contexto.delete)
         ficha.medicamentosEstadoRaw = medicamentos.estadoEfectivo.rawValue
         ficha.medicamentos = medicamentos.elementos.enumerated().map { i, m in
             MedicamentoFicha(nombre: m.nombre.trimmingCharacters(in: .whitespacesAndNewlines),
-                             dosis: Self.limpio(m.dosis), frecuencia: Self.limpio(m.frecuencia), orden: i)
+                             dosis: Self.limpio(m.dosis), frecuencia: Self.limpio(m.frecuencia), orden: i,
+                             recordatorioActivo: m.recordatorio && !m.horas.isEmpty,
+                             horasRaw: m.recordatorio ? m.horasRaw : "")
         }
 
         ficha.alergias.forEach(contexto.delete)
         ficha.alergiasEstadoRaw = alergias.estadoEfectivo.rawValue
         ficha.alergias = alergias.elementos.enumerated().map { i, a in
             AlergiaFicha(categoria: a.categoria, nombre: a.nombre.trimmingCharacters(in: .whitespacesAndNewlines),
-                         gravedad: a.gravedad, reaccion: Self.limpio(a.reaccion), orden: i)
+                         gravedad: .desconocida, reaccion: Self.limpio(a.reaccion), orden: i)
         }
 
         ficha.contactos.forEach(contexto.delete)
@@ -164,16 +148,26 @@ struct BorradorFicha: Equatable {
                                     parentesco: c.parentesco,
                                     telefonoPrincipal: ReglasFicha.limpiarTelefono(c.telefonoPrincipal),
                                     telefonoSecundario: Self.limpio(ReglasFicha.limpiarTelefono(c.telefonoSecundario)),
-                                    recibeNotificaciones: c.recibeNotificaciones, orden: i)
+                                    orden: i)
         }
 
-        ficha.seguroMedico = Self.limpio(seguroMedico)
-        ficha.numeroPoliza = Self.limpio(numeroPoliza)
-        ficha.hospitalPreferencia = Self.limpio(hospitalPreferencia)
-        ficha.medicoCabecera = Self.limpio(medicoCabecera)
-        ficha.telefonoMedico = Self.limpio(ReglasFicha.limpiarTelefono(telefonoMedico))
-        ficha.idiomaPreferido = Self.limpio(idiomaPreferido)
-        ficha.observaciones = Self.limpio(observaciones)
+        // "Información adicional" ya no se pregunta: si quedó algo de antes, se borra al guardar.
+        ficha.fechaNacimiento = nil
+        ficha.correo = nil
+        ficha.foto = nil
+        ficha.embarazoRaw = nil
+        ficha.donadorRaw = nil
+        ficha.cirugiasEstadoRaw = EstadoRespuesta.sinResponder.rawValue
+        ficha.cirugias = []
+        ficha.dispositivosEstadoRaw = EstadoRespuesta.sinResponder.rawValue
+        ficha.dispositivos = []
+        ficha.seguroMedico = nil
+        ficha.numeroPoliza = nil
+        ficha.hospitalPreferencia = nil
+        ficha.medicoCabecera = nil
+        ficha.telefonoMedico = nil
+        ficha.idiomaPreferido = nil
+        ficha.observaciones = nil
 
         // La fecha del consentimiento cambia solo cuando la persona lo da o lo retira.
         if ficha.compartirConPersonal != compartirConPersonal || ficha.consentimientoFecha == nil {

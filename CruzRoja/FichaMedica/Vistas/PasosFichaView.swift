@@ -1,7 +1,6 @@
 // Ficha médica digital · El contenido de cada paso del asistente.
 // Todo es opcional. Los campos vacíos se guardan como "no proporcionado".
 
-import PhotosUI
 import SwiftUI
 
 /// Elige qué paso mostrar.
@@ -16,7 +15,6 @@ struct PasoFichaView: View {
         case .medicamentos: PasoMedicamentosView(vm: vm)
         case .alergias: PasoAlergiasView(vm: vm)
         case .contactos: PasoContactosView(vm: vm)
-        case .adicional: PasoAdicionalView(vm: vm)
         case .privacidad: PasoPrivacidadView(vm: vm)
         }
     }
@@ -26,30 +24,9 @@ struct PasoFichaView: View {
 
 private struct PasoPersonalView: View {
     @Bindable var vm: AsistenteFichaViewModel
-    @State private var fotoElegida: PhotosPickerItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 16) {
-                FotoCircular(datos: vm.borrador.foto, tamano: 80)
-                VStack(alignment: .leading, spacing: 8) {
-                    PhotosPicker(selection: $fotoElegida, matching: .images) {
-                        Label(vm.borrador.foto == nil ? "Agregar foto" : "Cambiar foto", systemImage: "camera.fill")
-                    }
-                    .tint(Color.rojoCruzRoja)
-                    if vm.borrador.foto != nil {
-                        Button("Quitar foto", role: .destructive) { vm.borrador.foto = nil; fotoElegida = nil }
-                            .font(.subheadline)
-                    }
-                }
-            }
-            .onChange(of: fotoElegida) { _, elegida in
-                Task {
-                    guard let datos = try? await elegida?.loadTransferable(type: Data.self) else { return }
-                    vm.borrador.foto = FotoPerfil.reducir(datos)
-                }
-            }
-
             Campo("Nombre completo") {
                 TextField("Tu nombre", text: $vm.borrador.nombre)
                     .textContentType(.name)
@@ -66,53 +43,10 @@ private struct PasoPersonalView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
-            fechaNacimiento
-
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sexo").font(.subheadline.weight(.semibold))
-                SelectorOpciones(opciones: Sexo.allCases, seleccion: $vm.borrador.sexo, nombre: \.nombre, minimo: 140)
+                SelectorOpciones(opciones: Sexo.allCases, seleccion: $vm.borrador.sexo, nombre: \.nombre, minimo: 96)
             }
-
-            Campo("Correo electrónico") {
-                TextField("nombre@ejemplo.com", text: $vm.borrador.correo)
-                    .keyboardType(.emailAddress)
-                    .textContentType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            MensajeError(texto: vm.error(.correo))
-        }
-    }
-
-    @ViewBuilder
-    private var fechaNacimiento: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Fecha de nacimiento").font(.subheadline.weight(.semibold))
-            if let fecha = vm.borrador.fechaNacimiento {
-                DatePicker("Fecha de nacimiento",
-                           selection: Binding(get: { fecha }, set: { vm.borrador.fechaNacimiento = $0 }),
-                           in: ReglasFicha.rangoNacimiento(), displayedComponents: .date)
-                    .labelsHidden()
-                    .environment(\.locale, Locale(identifier: "es_MX"))
-                HStack {
-                    if let edad = ReglasFicha.edad(nacimiento: fecha) {
-                        Label("\(edad) \(edad == 1 ? "año" : "años")", systemImage: "birthday.cake")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    Spacer()
-                    Button("Quitar fecha", role: .destructive) { vm.borrador.fechaNacimiento = nil }
-                        .font(.subheadline)
-                }
-            } else {
-                Button {
-                    // Empieza en hace 30 años: más cerca de la mayoría que "hoy".
-                    vm.borrador.fechaNacimiento = Calendar.current.date(byAdding: .year, value: -30, to: .now)
-                } label: {
-                    Label("Agregar fecha de nacimiento", systemImage: "calendar.badge.plus")
-                }
-                .tint(Color.rojoCruzRoja)
-            }
-            MensajeError(texto: vm.error(.fechaNacimiento))
         }
     }
 }
@@ -144,18 +78,6 @@ private struct PasoDatosMedicosView: View {
                     MensajeError(texto: vm.error(.estatura))
                 }
             }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Embarazo", systemImage: "figure.and.child.holdinghands").font(.headline)
-                SelectorOpciones(opciones: Embarazo.allCases, seleccion: $vm.borrador.embarazo,
-                                 nombre: \.nombre, minimo: 140)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Donador de órganos", systemImage: "heart.circle").font(.headline)
-                SelectorOpciones(opciones: DonadorOrganos.allCases, seleccion: $vm.borrador.donador,
-                                 nombre: \.nombre, minimo: 140)
-            }
         }
     }
 }
@@ -177,13 +99,6 @@ private struct PasoCondicionesView: View {
             SeccionListaTexto(titulo: "Discapacidades", icono: "figure.roll",
                               textoNinguna: "No tengo", ejemplo: "Por ejemplo, discapacidad auditiva",
                               lista: $vm.borrador.discapacidades)
-            SeccionListaTexto(titulo: "Cirugías previas", icono: "cross.case",
-                              textoNinguna: "Ninguna", ejemplo: "Por ejemplo, apendicectomía (2019)",
-                              lista: $vm.borrador.cirugias)
-            SeccionListaTexto(titulo: "Dispositivos médicos", icono: "bolt.heart",
-                              ayuda: "Marcapasos, prótesis, bomba de insulina…",
-                              textoNinguna: "No uso", ejemplo: "Por ejemplo, marcapasos",
-                              lista: $vm.borrador.dispositivos)
         }
     }
 }
@@ -197,15 +112,17 @@ private struct PasoMedicamentosView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Los que tomas actualmente, con su dosis y frecuencia.")
+            Text("Los que tomas actualmente, con su dosis. Si quieres, te avisamos a qué hora tomarlos. Se quedan solo en tu iPhone.")
                 .foregroundStyle(.secondary)
-            RespuestaRapida(estado: vm.borrador.medicamentos.estadoEfectivo, textoNinguna: "No tomo ninguno") {
+            RespuestaRapida(estado: vm.borrador.medicamentos.estadoEfectivo, textoNinguna: "No tomo ninguno",
+                            permiteDesconozco: false) {
                 vm.borrador.medicamentos.marcar($0)
             }
 
             ForEach(Array(vm.borrador.medicamentos.elementos.enumerated()), id: \.element.id) { indice, m in
-                FilaEditable(titulo: m.nombre, detalle: [m.dosis, m.frecuencia].filter { !$0.isEmpty }.joined(separator: " · "),
-                             icono: "pills.fill", editar: { editando = m },
+                FilaEditable(titulo: m.nombre,
+                             detalle: [m.dosis, m.recordatorio ? m.horasTexto : ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                             icono: m.recordatorio ? "bell.fill" : "pills.fill", editar: { editando = m },
                              quitar: { vm.borrador.medicamentos.quitar(en: indice) })
             }
 
@@ -237,7 +154,8 @@ private struct PasoAlergiasView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            RespuestaRapida(estado: vm.borrador.alergias.estadoEfectivo, textoNinguna: "Ninguna conocida") {
+            RespuestaRapida(estado: vm.borrador.alergias.estadoEfectivo, textoNinguna: "Ninguna conocida",
+                            permiteDesconozco: false) {
                 vm.borrador.alergias.marcar($0)
             }
 
@@ -257,25 +175,20 @@ private struct PasoAlergiasView: View {
                         }
                     }
                 }
-                if categoria.sugerencias.isEmpty {
-                    Text("Usa \"Agregar otra alergia\" para escribirla.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    SelectorMultiple(opciones: categoria.sugerencias,
-                                     elegidas: Set(alergias.filter { $0.categoria == categoria }.map(\.nombre)),
-                                     alternar: alternar)
-                }
+                SelectorMultiple(opciones: categoria.sugerencias,
+                                 elegidas: Set(alergias.filter { $0.categoria == categoria }.map(\.nombre)),
+                                 alternar: alternar)
             }
             .tarjetaConBorde()
 
             if !alergias.isEmpty {
                 Text("Tus alergias").font(.headline)
-                Text("Toca una para indicar su gravedad y tu reacción.")
+                Text("Toca una para indicar tu reacción.")
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(Array(alergias.enumerated()), id: \.element.id) { indice, a in
                     FilaEditable(titulo: a.nombre,
-                                 detalle: "\(a.categoria.nombre) · \(a.gravedad.nombre)",
-                                 icono: a.categoria.icono, resaltar: a.gravedad.esImportante,
+                                 detalle: [a.categoria.nombre, a.reaccion].filter { !$0.isEmpty }.joined(separator: " · "),
+                                 icono: a.categoria.icono,
                                  editar: { editando = a },
                                  quitar: { vm.borrador.alergias.quitar(en: indice) })
                 }
@@ -285,7 +198,7 @@ private struct PasoAlergiasView: View {
                 .buttonStyle(BotonBorde())
         }
         .sheet(isPresented: $agregando) {
-            EditorAlergiaView(alergia: AlergiaBorrador(categoria: categoria)) { vm.borrador.alergias.agregar($0) }
+            EditorAlergiaView(nuevaEn: categoria) { vm.borrador.alergias.agregar($0) }
         }
         .sheet(item: $editando) { a in
             EditorAlergiaView(alergia: a) { nueva in
@@ -315,9 +228,6 @@ private struct PasoContactosView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Personas a las que los paramédicos pueden llamar por ti.")
-                .foregroundStyle(.secondary)
-
             ForEach(vm.borrador.contactos) { c in
                 FilaEditable(titulo: c.nombre,
                              detalle: [c.parentesco?.nombre, c.telefonoPrincipal].compactMap { $0 }.joined(separator: " · "),
@@ -341,67 +251,7 @@ private struct PasoContactosView: View {
     }
 }
 
-// MARK: - 7. Información adicional
-
-private struct PasoAdicionalView: View {
-    @Bindable var vm: AsistenteFichaViewModel
-
-    private var idiomaElegido: String {
-        let actual = vm.borrador.idiomaPreferido
-        if actual.isEmpty { return "" }
-        return IdiomasFicha.comunes.contains(actual) ? actual : "Otro"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Campo("Seguro médico") {
-                TextField("Por ejemplo, IMSS o el nombre de tu aseguradora", text: $vm.borrador.seguroMedico)
-            }
-            Campo("Número de póliza o afiliación") {
-                TextField("Número", text: $vm.borrador.numeroPoliza).autocorrectionDisabled()
-            }
-            Campo("Hospital de preferencia") {
-                TextField("Hospital", text: $vm.borrador.hospitalPreferencia)
-            }
-            Campo("Médico de cabecera") {
-                TextField("Nombre del médico", text: $vm.borrador.medicoCabecera)
-                    .textInputAutocapitalization(.words)
-            }
-            Campo("Teléfono del médico") {
-                TextField("10 dígitos", text: $vm.borrador.telefonoMedico).keyboardType(.phonePad)
-            }
-            MensajeError(texto: vm.error(.telefonoMedico))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Idioma preferido").font(.subheadline.weight(.semibold))
-                Picker("Idioma preferido", selection: Binding(
-                    get: { idiomaElegido },
-                    set: { vm.borrador.idiomaPreferido = $0 == "Otro" ? " " : $0 })) {
-                    Text("Sin especificar").tag("")
-                    ForEach(IdiomasFicha.comunes, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .tint(Color.rojoCruzRoja)
-                if idiomaElegido == "Otro" {
-                    Campo("¿Cuál?") {
-                        TextField("Idioma", text: $vm.borrador.idiomaPreferido)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Observaciones para los paramédicos").font(.subheadline.weight(.semibold))
-                TextField("Por ejemplo: uso lentes de contacto, tengo un perro de asistencia…",
-                          text: $vm.borrador.observaciones, axis: .vertical)
-                    .lineLimit(3...8)
-                    .padding(12)
-                    .background(Color.fondoTarjeta, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-        }
-    }
-}
-
-// MARK: - 8. Privacidad
+// MARK: - 7. Privacidad
 
 private struct PasoPrivacidadView: View {
     @Bindable var vm: AsistenteFichaViewModel
@@ -420,12 +270,12 @@ private struct PasoPrivacidadView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(isOn: $vm.borrador.compartirConPersonal) {
                     // El texto del consentimiento se muestra completo, nunca cortado.
-                    Text("Autorizo que el personal de Cruz Roja vea mi ficha médica durante una emergencia")
+                    Text("Compartir con el operador en llamadas")
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .tint(Color.rojoCruzRoja)
-                Text("Es tu consentimiento explícito y puedes retirarlo cuando quieras. Sin él, tu ficha no se comparte con nadie. Pedir ayuda funciona igual con o sin ficha.")
+                Text("Es tu consentimiento y puedes quitarlo cuando quieras.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .tarjeta()

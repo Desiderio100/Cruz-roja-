@@ -50,14 +50,22 @@ struct ListaRespondida<Elemento: Equatable>: Equatable {
 }
 
 enum Sexo: String, Codable, CaseIterable, Identifiable, Sendable {
-    case femenino, masculino, intersexual, prefieroNoDecir
+    case femenino, masculino, otro
     var id: String { rawValue }
     var nombre: String {
         switch self {
         case .femenino: "Femenino"
         case .masculino: "Masculino"
-        case .intersexual: "Intersexual"
-        case .prefieroNoDecir: "Prefiero no decir"
+        case .otro: "Otro"
+        }
+    }
+
+    /// Lee lo guardado en el teléfono. Las opciones que ya no existen ("intersexual" y
+    /// "prefieroNoDecir", de la primera versión) se leen como Otro para no perder la respuesta.
+    init?(guardado: String) {
+        switch guardado {
+        case "intersexual", "prefieroNoDecir": self = .otro
+        default: self.init(rawValue: guardado)
         }
     }
 }
@@ -73,52 +81,19 @@ enum TipoSangre: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum Embarazo: String, Codable, CaseIterable, Identifiable, Sendable {
-    case si, no, noAplica, desconozco
-    var id: String { rawValue }
-    var nombre: String {
-        switch self {
-        case .si: "Sí, estoy embarazada"
-        case .no: "No"
-        case .noAplica: "No aplica"
-        case .desconozco: "No lo sé"
-        }
-    }
-}
-
-enum DonadorOrganos: String, Codable, CaseIterable, Identifiable, Sendable {
-    case si, no, sinDecidir
-    var id: String { rawValue }
-    var nombre: String {
-        switch self {
-        case .si: "Sí, soy donador"
-        case .no: "No"
-        case .sinDecidir: "No lo he decidido"
-        }
-    }
-}
-
 enum CategoriaAlergia: String, Codable, CaseIterable, Identifiable, Sendable {
-    case medicamento, alimento, material, ambiental, picadura, otra
+    case medicamento, alimento
     var id: String { rawValue }
     var nombre: String {
         switch self {
         case .medicamento: "Medicamentos"
         case .alimento: "Alimentos"
-        case .material: "Materiales"
-        case .ambiental: "Ambientales"
-        case .picadura: "Picaduras de insectos"
-        case .otra: "Otras"
         }
     }
     var icono: String {
         switch self {
         case .medicamento: "pills.fill"
         case .alimento: "fork.knife"
-        case .material: "bandage.fill"
-        case .ambiental: "leaf.fill"
-        case .picadura: "ant.fill"
-        case .otra: "allergens"
         }
     }
     /// Sugerencias para elegir rápido (selección múltiple en la pantalla de alergias).
@@ -126,10 +101,6 @@ enum CategoriaAlergia: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .medicamento: ["Penicilina", "Amoxicilina", "Sulfas", "Ibuprofeno", "Ácido acetilsalicílico", "Metamizol"]
         case .alimento: ["Cacahuate", "Mariscos", "Huevo", "Leche", "Nueces", "Gluten"]
-        case .material: ["Látex", "Níquel", "Yodo", "Adhesivos"]
-        case .ambiental: ["Polen", "Ácaros", "Polvo", "Moho", "Pelo de animales"]
-        case .picadura: ["Abeja", "Avispa", "Hormiga de fuego"]
-        case .otra: []
         }
     }
 }
@@ -166,15 +137,4 @@ enum Parentesco: String, Codable, CaseIterable, Identifiable, Sendable {
         case .otro: "Otro"
         }
     }
-}
-
-/// Idiomas frecuentes en Nuevo León; "Otro" deja escribirlo.
-enum IdiomasFicha {
-    static let comunes = ["Español", "Inglés", "Lengua de Señas Mexicana", "Náhuatl", "Tének", "Otro"]
-}
-
-/// Frecuencias frecuentes para los medicamentos (también se puede escribir otra).
-enum FrecuenciasMedicamento {
-    static let comunes = ["Una vez al día", "Cada 12 horas", "Cada 8 horas", "Cada 6 horas",
-                          "Una vez a la semana", "Solo cuando lo necesito"]
 }

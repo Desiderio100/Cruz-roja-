@@ -39,8 +39,6 @@ final class AsistenteFichaViewModel {
     var totalPasos: Int { PasoFicha.allCases.count }
     /// Avance en el asistente (indicador de progreso), de 0 a 1.
     var progresoPasos: Double { Double(numeroPaso) / Double(totalPasos) }
-    /// Qué tanto de la ficha está contestado ("Tu ficha está completa al 40 %").
-    var porcentaje: Int { ReglasFicha.porcentaje(de: borrador) }
     var esPrimerPaso: Bool { paso.anterior == nil }
     var esUltimoPaso: Bool { paso.siguiente == nil }
     var hayCambios: Bool { borrador != original }
@@ -117,36 +115,21 @@ final class AsistenteFichaViewModel {
         switch paso {
         case .personal:
             borrador.nombre = o.nombre
-            borrador.fechaNacimiento = o.fechaNacimiento
             borrador.sexo = o.sexo
-            borrador.correo = o.correo
-            borrador.foto = o.foto
         case .datosMedicos:
             borrador.tipoSangre = o.tipoSangre
             borrador.pesoTexto = o.pesoTexto
             borrador.estaturaTexto = o.estaturaTexto
-            borrador.embarazo = o.embarazo
-            borrador.donador = o.donador
         case .condiciones:
             borrador.enfermedades = o.enfermedades
             borrador.condiciones = o.condiciones
             borrador.discapacidades = o.discapacidades
-            borrador.cirugias = o.cirugias
-            borrador.dispositivos = o.dispositivos
         case .medicamentos:
             borrador.medicamentos = o.medicamentos
         case .alergias:
             borrador.alergias = o.alergias
         case .contactos:
             borrador.contactos = o.contactos
-        case .adicional:
-            borrador.seguroMedico = o.seguroMedico
-            borrador.numeroPoliza = o.numeroPoliza
-            borrador.hospitalPreferencia = o.hospitalPreferencia
-            borrador.medicoCabecera = o.medicoCabecera
-            borrador.telefonoMedico = o.telefonoMedico
-            borrador.idiomaPreferido = o.idiomaPreferido
-            borrador.observaciones = o.observaciones
         case .privacidad:
             borrador.compartirConPersonal = o.compartirConPersonal
             borrador.protegerConFaceID = o.protegerConFaceID

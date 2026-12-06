@@ -11,9 +11,17 @@ struct EditorAlergiaView: View {
     private let esNueva: Bool
     private let guardar: (AlergiaBorrador) -> Void
 
-    init(alergia: AlergiaBorrador?, guardar: @escaping (AlergiaBorrador) -> Void) {
-        _alergia = State(initialValue: alergia ?? AlergiaBorrador())
-        esNueva = alergia == nil
+    /// Editar una alergia que ya está en la lista.
+    init(alergia: AlergiaBorrador, guardar: @escaping (AlergiaBorrador) -> Void) {
+        _alergia = State(initialValue: alergia)
+        esNueva = false
+        self.guardar = guardar
+    }
+
+    /// Agregar una alergia nueva, empezando en la categoría que la persona tenía elegida.
+    init(nuevaEn categoria: CategoriaAlergia, guardar: @escaping (AlergiaBorrador) -> Void) {
+        _alergia = State(initialValue: AlergiaBorrador(categoria: categoria))
+        esNueva = true
         self.guardar = guardar
     }
 
@@ -44,13 +52,6 @@ struct EditorAlergiaView: View {
                 } header: {
                     Text("¿A qué?")
                 }
-                Section("Gravedad") {
-                    Picker("Gravedad", selection: $alergia.gravedad) {
-                        ForEach(GravedadAlergia.allCases) { Text($0.nombre).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
                 Section {
                     TextField("Por ejemplo: ronchas, falta de aire", text: $alergia.reaccion, axis: .vertical)
                         .lineLimit(1...4)
@@ -67,6 +68,7 @@ struct EditorAlergiaView: View {
                 }
             }
         }
+        .ocultarEnSelector()
     }
 }
 
@@ -75,6 +77,7 @@ struct EditorAlergiaView: View {
 struct EditorMedicamentoView: View {
     @Environment(\.dismiss) private var cerrar
     @State private var medicamento: MedicamentoBorrador
+    @State private var permisoNegado = false
     private let esNuevo: Bool
     private let guardar: (MedicamentoBorrador) -> Void
 
@@ -95,26 +98,76 @@ struct EditorMedicamentoView: View {
                     TextField("Dosis (por ejemplo, 850 mg)", text: $medicamento.dosis)
                 }
                 Section {
-                    TextField("Frecuencia", text: $medicamento.frecuencia)
-                    Menu("Elegir una frecuencia común") {
-                        ForEach(FrecuenciasMedicamento.comunes, id: \.self) { frecuencia in
-                            Button(frecuencia) { medicamento.frecuencia = frecuencia }
+                    Toggle("Recordarme", isOn: $medicamento.recordatorio)
+                        .tint(Color.rojoCruzRoja)
+                    if medicamento.recordatorio {
+                        ForEach(Array(medicamento.horas.enumerated()), id: \.offset) { indice, _ in
+                            HStack {
+                                DatePicker("Hora \(indice + 1)", selection: hora(indice), displayedComponents: .hourAndMinute)
+                                Button("Quitar hora", systemImage: "minus.circle.fill") {
+                                    medicamento.horas.remove(at: indice)
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(Color.rojoCruzRoja)
+                            }
                         }
+                        Button("Agregar hora", systemImage: "plus.circle.fill") {
+                            medicamento.horas.append(Self.siguienteHora(despuesDe: medicamento.horas))
+                        }
+                        .tint(Color.rojoCruzRoja)
                     }
-                    .tint(Color.rojoCruzRoja)
                 } header: {
-                    Text("¿Cada cuándo?")
+                    Text("Recordatorio")
+                } footer: {
+                    if permisoNegado {
+                        Text("Las notificaciones de Cruz Roja están apagadas. Actívalas en Ajustes para recibir el recordatorio.")
+                    } else if medicamento.recordatorio {
+                        Text("Se repite todos los días. Se queda solo en tu iPhone.")
+                    }
                 }
             }
             .navigationTitle(esNuevo ? "Nuevo medicamento" : "Editar medicamento")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: medicamento.recordatorio) { _, activo in
+                guard activo else { return }
+                if medicamento.horas.isEmpty { medicamento.horas = [480] }
+                Task { permisoNegado = !(await RecordatoriosMedicamentos.pedirPermiso()) }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") { guardar(medicamento); cerrar() }.disabled(!valido)
+                    Button("Guardar") { guardar(listo()); cerrar() }.disabled(!valido)
                 }
             }
         }
+        .ocultarEnSelector()
+    }
+
+    private func listo() -> MedicamentoBorrador {
+        var final = medicamento
+        final.horas = Array(Set(final.horas)).sorted()
+        if final.horas.isEmpty { final.recordatorio = false }
+        return final
+    }
+
+    private func hora(_ indice: Int) -> Binding<Date> {
+        Binding(
+            get: {
+                let minutos = medicamento.horas.indices.contains(indice) ? medicamento.horas[indice] : 0
+                return Calendar.current.date(bySettingHour: minutos / 60, minute: minutos % 60, second: 0, of: .now) ?? .now
+            },
+            set: { fecha in
+                guard medicamento.horas.indices.contains(indice) else { return }
+                let partes = Calendar.current.dateComponents([.hour, .minute], from: fecha)
+                medicamento.horas[indice] = (partes.hour ?? 0) * 60 + (partes.minute ?? 0)
+            }
+        )
+    }
+
+    private static func siguienteHora(despuesDe horas: [Int]) -> Int {
+        guard let ultima = horas.max() else { return 480 }
+        return (ultima + 480) % 1440
     }
 }
 
@@ -154,12 +207,6 @@ struct EditorContactoView: View {
                     TextField("Teléfono secundario (opcional)", text: $contacto.telefonoSecundario)
                         .keyboardType(.phonePad)
                 }
-                Section {
-                    Toggle("Avisarle si pido ayuda", isOn: $contacto.recibeNotificaciones)
-                        .tint(Color.rojoCruzRoja)
-                } footer: {
-                    Text("Es tu preferencia. Por ahora la app no manda avisos automáticos a tus contactos.")
-                }
                 if intentoGuardar, let error {
                     Section { MensajeError(texto: error) }
                 }
@@ -178,5 +225,6 @@ struct EditorContactoView: View {
                 }
             }
         }
+        .ocultarEnSelector()
     }
 }

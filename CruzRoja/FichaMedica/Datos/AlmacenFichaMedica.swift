@@ -22,6 +22,15 @@ enum AlmacenFichaMedica {
     /// true si la base del teléfono no se pudo abrir y se está usando una en memoria.
     private(set) static var soloEnMemoria = false
 
+    private static var contenedorUnico: ModelContainer?
+
+    static func contenedorCompartido() -> ModelContainer {
+        if let contenedorUnico { return contenedorUnico }
+        let nuevo = crearContenedor()
+        contenedorUnico = nuevo
+        return nuevo
+    }
+
     /// El contenedor de la app. Se crea una vez (CruzRojaApp).
     static func crearContenedor() -> ModelContainer {
         let esquema = Schema(modelos)
@@ -65,6 +74,7 @@ enum AlmacenFichaMedica {
         }()
         borrador.aplicar(a: ficha, en: contexto, ahora: ahora)
         try contexto.save()
+        RecordatoriosMedicamentos.reprogramar(ficha.medicamentos)
         return ficha
     }
 
@@ -75,6 +85,7 @@ enum AlmacenFichaMedica {
             contexto.delete(ficha)
         }
         try contexto.save()
+        RecordatoriosMedicamentos.reprogramar([])
     }
 
     /// Carpeta de la base con protección de archivos y fuera del respaldo de iCloud.

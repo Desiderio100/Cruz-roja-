@@ -6,7 +6,8 @@
 // Emergencia, Citas, Siri, el chat y Compras.
 //
 // La información es la que la persona escribió: NO está verificada clínicamente.
-// Nunca se manda al servidor (ver `compartirConPersonal`).
+// Solo se manda al servidor lo que dice `DatosMedicosEnvio`, y solo con `compartirConPersonal` activo.
+// Los medicamentos nunca salen del teléfono.
 //
 // Los campos que guardan una opción usan el texto (`rawValue`) de los tipos de TiposFicha.swift;
 // para leerlos o cambiarlos usa siempre `BorradorFicha` (BorradorFicha.swift).
@@ -56,7 +57,9 @@ final class FichaMedica {
     @Relationship(deleteRule: .cascade, inverse: \ContactoEmergenciaFicha.ficha)
     var contactos: [ContactoEmergenciaFicha] = []
 
-    // MARK: Información adicional
+    // MARK: Información adicional (ya no se usa)
+    // Se quitó del asistente. Las columnas se quedan para que las fichas que ya estaban guardadas
+    // se sigan abriendo sin migración; al guardar la ficha se vacían (BorradorFicha.aplicar).
     var seguroMedico: String?
     var numeroPoliza: String?
     var hospitalPreferencia: String?
@@ -67,8 +70,8 @@ final class FichaMedica {
 
     // MARK: Privacidad
     /// Consentimiento EXPLÍCITO para que el personal autorizado de Cruz Roja vea la ficha en una
-    /// emergencia. Empieza apagado. Hoy la ficha no sale del teléfono; cualquier envío futuro
-    /// al servidor debe revisar esto primero (y el aviso de privacidad, RNF08).
+    /// emergencia. Empieza apagado. Todo envío al servidor debe revisar esto primero
+    /// (DatosMedicosEnvio) y el aviso de privacidad, RNF08.
     var compartirConPersonal: Bool = false
     var consentimientoFecha: Date?
     /// Pedir Face ID (o el código del iPhone) para abrir "Mi ficha médica".
@@ -82,7 +85,7 @@ final class FichaMedica {
 
 @Model
 final class AlergiaFicha {
-    var categoriaRaw: String = CategoriaAlergia.otra.rawValue
+    var categoriaRaw: String = CategoriaAlergia.medicamento.rawValue
     var nombre: String = ""
     var gravedadRaw: String = GravedadAlergia.desconocida.rawValue
     var reaccion: String?
@@ -105,13 +108,18 @@ final class MedicamentoFicha {
     var dosis: String?
     var frecuencia: String?
     var orden: Int = 0
+    var recordatorioActivo: Bool = false
+    var horasRaw: String = ""
     var ficha: FichaMedica?
 
-    init(nombre: String, dosis: String?, frecuencia: String?, orden: Int) {
+    init(nombre: String, dosis: String?, frecuencia: String?, orden: Int,
+         recordatorioActivo: Bool = false, horasRaw: String = "") {
         self.nombre = nombre
         self.dosis = dosis
         self.frecuencia = frecuencia
         self.orden = orden
+        self.recordatorioActivo = recordatorioActivo
+        self.horasRaw = horasRaw
     }
 }
 
@@ -121,18 +129,17 @@ final class ContactoEmergenciaFicha {
     var parentescoRaw: String?
     var telefonoPrincipal: String = ""
     var telefonoSecundario: String?
-    /// La persona quiere que este contacto reciba avisos si pide ayuda.
+    /// Ya no se pregunta (se quitó "Avisarle si pido ayuda"). Se conserva en la base para que las
+    /// fichas que ya estaban guardadas en el teléfono se sigan abriendo sin migración.
     var recibeNotificaciones: Bool = true
     var orden: Int = 0
     var ficha: FichaMedica?
 
-    init(nombre: String, parentesco: Parentesco?, telefonoPrincipal: String, telefonoSecundario: String?,
-         recibeNotificaciones: Bool, orden: Int) {
+    init(nombre: String, parentesco: Parentesco?, telefonoPrincipal: String, telefonoSecundario: String?, orden: Int) {
         self.nombre = nombre
         self.parentescoRaw = parentesco?.rawValue
         self.telefonoPrincipal = telefonoPrincipal
         self.telefonoSecundario = telefonoSecundario
-        self.recibeNotificaciones = recibeNotificaciones
         self.orden = orden
     }
 }

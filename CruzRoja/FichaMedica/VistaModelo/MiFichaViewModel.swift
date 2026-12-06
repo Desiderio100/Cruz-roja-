@@ -28,15 +28,8 @@ enum EstadoDato: Equatable {
 /// Datos de la ficha listos para mostrarse.
 struct PresentacionFicha {
     let borrador: BorradorFicha
-    var hoy: Date = .now
 
-    var edad: Int? { ReglasFicha.edad(nacimiento: borrador.fechaNacimiento, hoy: hoy) }
-
-    var nombreYEdad: String {
-        let nombre = borrador.nombre.isEmpty ? "Sin nombre" : borrador.nombre
-        guard let edad else { return nombre }
-        return "\(nombre), \(edad) \(edad == 1 ? "año" : "años")"
-    }
+    var nombre: String { borrador.nombre.isEmpty ? "Sin nombre" : borrador.nombre }
 
     var tipoSangre: EstadoDato {
         switch borrador.tipoSangre {
@@ -45,13 +38,6 @@ struct PresentacionFicha {
         case let tipo?: .valor(tipo.nombre)
         }
     }
-
-    /// Alergias graves o con anafilaxia primero: son las que se resaltan.
-    var alergiasOrdenadas: [AlergiaBorrador] {
-        borrador.alergias.elementos.sorted { ($0.gravedad.esImportante ? 0 : 1) < ($1.gravedad.esImportante ? 0 : 1) }
-    }
-
-    var hayAlergiaImportante: Bool { borrador.alergias.elementos.contains { $0.gravedad.esImportante } }
 
     func estado<T>(_ lista: ListaRespondida<T>, ninguna: String) -> EstadoDato? {
         switch lista.estadoEfectivo {
@@ -77,11 +63,6 @@ struct PresentacionFicha {
 
     var estatura: EstadoDato {
         ReglasFicha.numero(borrador.estaturaTexto).map { .valor("\(Self.numero($0)) cm") } ?? .noProporcionado
-    }
-
-    var nacimiento: EstadoDato {
-        guard let fecha = borrador.fechaNacimiento else { return .noProporcionado }
-        return .valor(fecha.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "es_MX"))))
     }
 
     private static func numero(_ valor: Double) -> String {

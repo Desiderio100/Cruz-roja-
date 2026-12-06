@@ -1,14 +1,14 @@
-// Ficha médica digital · Reglas: validación, edad y cuánto está completa.
+// Ficha médica digital · Reglas: validación.
 // No dependen de pantallas ni de la base: se prueban en CruzRojaTests/FichaMedicaTests.swift.
 //
 // Todo es opcional: un campo vacío NUNCA es un error. Solo se marca error cuando la persona
-// escribió algo que no tiene sentido (un correo sin @, 900 kg, una fecha futura…).
+// escribió algo que no tiene sentido (900 kg, una estatura de 5 cm…).
 
 import Foundation
 
 /// Los pasos del asistente, en orden.
 enum PasoFicha: Int, CaseIterable, Identifiable {
-    case personal, datosMedicos, condiciones, medicamentos, alergias, contactos, adicional, privacidad
+    case personal, datosMedicos, condiciones, medicamentos, alergias, contactos, privacidad
 
     var id: Int { rawValue }
 
@@ -20,7 +20,6 @@ enum PasoFicha: Int, CaseIterable, Identifiable {
         case .medicamentos: "Medicamentos"
         case .alergias: "Alergias"
         case .contactos: "Contactos de emergencia"
-        case .adicional: "Información adicional"
         case .privacidad: "Privacidad"
         }
     }
@@ -33,7 +32,6 @@ enum PasoFicha: Int, CaseIterable, Identifiable {
         case .medicamentos: "pills"
         case .alergias: "allergens"
         case .contactos: "person.2.fill"
-        case .adicional: "cross.case"
         case .privacidad: "lock.shield"
         }
     }
@@ -44,18 +42,17 @@ enum PasoFicha: Int, CaseIterable, Identifiable {
 
 /// Campos que pueden tener un error de validación (para mostrarlo junto al campo).
 enum CampoFicha: Hashable {
-    case nombre, fechaNacimiento, correo, peso, estatura, telefonoMedico
+    case nombre, peso, estatura
     case alergia(UUID), medicamento(UUID), contacto(UUID)
 
     /// En qué paso del asistente está el campo.
     var paso: PasoFicha {
         switch self {
-        case .nombre, .fechaNacimiento, .correo: .personal
+        case .nombre: .personal
         case .peso, .estatura: .datosMedicos
         case .medicamento: .medicamentos
         case .alergia: .alergias
         case .contacto: .contactos
-        case .telefonoMedico: .adicional
         }
     }
 }
@@ -63,21 +60,6 @@ enum CampoFicha: Hashable {
 enum ReglasFicha {
     static let pesoValido: ClosedRange<Double> = 0.5...400
     static let estaturaValida: ClosedRange<Double> = 30...250
-    static let edadMaxima = 120
-
-    // MARK: Edad
-
-    /// Años cumplidos a la fecha `hoy`. nil si no hay fecha o es futura.
-    static func edad(nacimiento: Date?, hoy: Date = .now, calendario: Calendar = .current) -> Int? {
-        guard let nacimiento, nacimiento <= hoy else { return nil }
-        return calendario.dateComponents([.year], from: nacimiento, to: hoy).year
-    }
-
-    /// Rango que acepta el selector de fecha de nacimiento: de hace 120 años a hoy.
-    static func rangoNacimiento(hoy: Date = .now, calendario: Calendar = .current) -> ClosedRange<Date> {
-        let minimo = calendario.date(byAdding: .year, value: -edadMaxima, to: hoy) ?? hoy
-        return minimo...hoy
-    }
 
     // MARK: Textos
 
@@ -99,11 +81,6 @@ enum ReglasFicha {
         limpiarTelefono(texto).range(of: "^[+]?[0-9]{10,15}$", options: .regularExpression) != nil
     }
 
-    static func correoValido(_ texto: String) -> Bool {
-        texto.trimmingCharacters(in: .whitespaces)
-            .range(of: "^[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", options: .regularExpression) != nil
-    }
-
     // MARK: Validación
 
     /// Errores del borrador, por campo. Vacío = se puede guardar.
@@ -112,12 +89,6 @@ enum ReglasFicha {
         let nombre = b.nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         if !nombre.isEmpty && !(2...80).contains(nombre.count) {
             e[.nombre] = "Escribe un nombre de 2 a 80 letras."
-        }
-        if let fecha = b.fechaNacimiento, !rangoNacimiento(hoy: hoy).contains(fecha) {
-            e[.fechaNacimiento] = "La fecha de nacimiento no puede ser futura ni de hace más de \(edadMaxima) años."
-        }
-        if !b.correo.trimmingCharacters(in: .whitespaces).isEmpty && !correoValido(b.correo) {
-            e[.correo] = "Revisa el correo; debe verse como nombre@ejemplo.com."
         }
         if !b.pesoTexto.trimmingCharacters(in: .whitespaces).isEmpty {
             if let peso = numero(b.pesoTexto), pesoValido.contains(peso) {} else {
@@ -128,9 +99,6 @@ enum ReglasFicha {
             if let estatura = numero(b.estaturaTexto), estaturaValida.contains(estatura) {} else {
                 e[.estatura] = "Escribe tu estatura en centímetros (de 30 a 250)."
             }
-        }
-        if !b.telefonoMedico.trimmingCharacters(in: .whitespaces).isEmpty && !telefonoValido(b.telefonoMedico) {
-            e[.telefonoMedico] = "El teléfono debe tener de 10 a 15 dígitos."
         }
         for a in b.alergias.elementos where a.nombre.trimmingCharacters(in: .whitespaces).isEmpty {
             e[.alergia(a.id)] = "Escribe el nombre de la alergia."
@@ -156,33 +124,5 @@ enum ReglasFicha {
 
     static func errores(de b: BorradorFicha, en paso: PasoFicha, hoy: Date = .now) -> [CampoFicha: String] {
         errores(de: b, hoy: hoy).filter { $0.key.paso == paso }
-    }
-
-    // MARK: Cuánto está completa
-
-    /// Qué tanto de la ficha está contestado, de 0 a 1. "No tengo" y "No lo sé" cuentan como
-    /// contestado: son respuestas útiles para los paramédicos. La foto no cuenta.
-    static func completitud(de b: BorradorFicha) -> Double {
-        let respuestas = preguntas(de: b)
-        return Double(respuestas.filter { $0 }.count) / Double(respuestas.count)
-    }
-
-    /// Porcentaje entero para mostrar: "45 %".
-    static func porcentaje(de b: BorradorFicha) -> Int {
-        Int((completitud(de: b) * 100).rounded())
-    }
-
-    /// Una entrada por pregunta de la ficha: true si ya tiene respuesta.
-    private static func preguntas(de b: BorradorFicha) -> [Bool] {
-        let lleno: (String) -> Bool = { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        return [
-            lleno(b.nombre), lleno(b.telefono), b.fechaNacimiento != nil, b.sexo != nil, lleno(b.correo),
-            b.tipoSangre != nil, lleno(b.pesoTexto), lleno(b.estaturaTexto), b.embarazo != nil, b.donador != nil,
-            b.enfermedades.respondida, b.condiciones.respondida, b.discapacidades.respondida,
-            b.cirugias.respondida, b.dispositivos.respondida, b.medicamentos.respondida,
-            b.alergias.respondida, !b.contactos.isEmpty,
-            lleno(b.seguroMedico), lleno(b.numeroPoliza), lleno(b.hospitalPreferencia), lleno(b.medicoCabecera),
-            lleno(b.telefonoMedico), lleno(b.idiomaPreferido), lleno(b.observaciones),
-        ]
     }
 }

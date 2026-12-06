@@ -31,32 +31,18 @@ struct FichaMedicaTests {
     /// Una ficha con todo lleno, con datos de ejemplo (no son de una persona real).
     private static func borradorCompleto() -> BorradorFicha {
         var b = BorradorFicha(nombre: "Persona de Prueba", telefono: "+528100000000")
-        b.fechaNacimiento = fecha(1990, 5, 10)
-        b.sexo = .prefieroNoDecir
-        b.correo = "prueba@ejemplo.invalid"
+        b.sexo = .otro
         b.tipoSangre = .oPositivo
         b.pesoTexto = "72,5"
         b.estaturaTexto = "170"
-        b.embarazo = .noAplica
-        b.donador = .si
         b.enfermedades.agregar("Enfermedad de ejemplo")
         b.condiciones.marcar(.ninguna)
         b.discapacidades.marcar(.desconozco)
-        b.cirugias.agregar("Cirugía de ejemplo (2010)")
-        b.dispositivos.marcar(.ninguna)
-        b.medicamentos.agregar(MedicamentoBorrador(nombre: "Medicamento A", dosis: "10 mg", frecuencia: "Cada 12 horas"))
-        b.alergias.agregar(AlergiaBorrador(categoria: .medicamento, nombre: "Alergia A", gravedad: .leve, reaccion: "Ronchas"))
-        b.alergias.agregar(AlergiaBorrador(categoria: .alimento, nombre: "Alergia B", gravedad: .anafilaxia))
+        b.medicamentos.agregar(MedicamentoBorrador(nombre: "Medicamento A", dosis: "10 mg"))
+        b.alergias.agregar(AlergiaBorrador(categoria: .medicamento, nombre: "Alergia A", reaccion: "Ronchas"))
+        b.alergias.agregar(AlergiaBorrador(categoria: .alimento, nombre: "Alergia B"))
         b.contactos = [ContactoBorrador(nombre: "Contacto de Prueba", parentesco: .amistad,
-                                        telefonoPrincipal: "81 0000 0001", telefonoSecundario: "",
-                                        recibeNotificaciones: true)]
-        b.seguroMedico = "Seguro de ejemplo"
-        b.numeroPoliza = "0000"
-        b.hospitalPreferencia = "Hospital de ejemplo"
-        b.medicoCabecera = "Médico de Prueba"
-        b.telefonoMedico = "8100000002"
-        b.idiomaPreferido = "Español"
-        b.observaciones = "Observación de ejemplo"
+                                        telefonoPrincipal: "81 0000 0001", telefonoSecundario: "")]
         b.compartirConPersonal = true
         return b
     }
@@ -67,17 +53,6 @@ struct FichaMedicaTests {
 
     private func cuenta<T: PersistentModel>(_ tipo: T.Type, en contexto: ModelContext) -> Int {
         (try? contexto.fetchCount(FetchDescriptor<T>())) ?? -1
-    }
-
-    // MARK: Edad
-
-    @Test("La edad se calcula sola y cambia el día del cumpleaños")
-    func edad() {
-        let nacimiento = Self.fecha(2000, 6, 15)
-        #expect(ReglasFicha.edad(nacimiento: nacimiento, hoy: Self.fecha(2026, 6, 14), calendario: Self.calendario) == 25)
-        #expect(ReglasFicha.edad(nacimiento: nacimiento, hoy: Self.fecha(2026, 6, 15), calendario: Self.calendario) == 26)
-        #expect(ReglasFicha.edad(nacimiento: Self.fecha(2030, 1, 1), hoy: Self.hoy, calendario: Self.calendario) == nil)
-        #expect(ReglasFicha.edad(nacimiento: nil) == nil)
     }
 
     // MARK: Validación
@@ -91,17 +66,11 @@ struct FichaMedicaTests {
     @Test("Marca solo lo que está escrito mal")
     func errores() {
         var b = BorradorFicha()
-        b.correo = "sin-arroba"
         b.pesoTexto = "900"
         b.estaturaTexto = "abc"
-        b.telefonoMedico = "123"
-        b.fechaNacimiento = Self.fecha(2030, 1, 1)
         let e = ReglasFicha.errores(de: b, hoy: Self.hoy)
-        #expect(e[.correo] != nil)
         #expect(e[.peso] != nil)
         #expect(e[.estatura] != nil)
-        #expect(e[.telefonoMedico] != nil)
-        #expect(e[.fechaNacimiento] != nil)
         #expect(ReglasFicha.errores(de: b, en: .datosMedicos, hoy: Self.hoy).count == 2)
     }
 
@@ -111,6 +80,15 @@ struct FichaMedicaTests {
         #expect(ReglasFicha.numero("72.5") == 72.5)
         #expect(ReglasFicha.numero(" ") == nil)
         #expect(ReglasFicha.errores(de: Self.borradorCompleto(), hoy: Self.hoy).isEmpty)
+    }
+
+    @Test("Sexo: Femenino, Masculino u Otro; lo guardado con las opciones viejas se lee como Otro")
+    func sexo() {
+        #expect(Sexo.allCases == [.femenino, .masculino, .otro])
+        #expect(Sexo(guardado: "intersexual") == .otro)
+        #expect(Sexo(guardado: "prefieroNoDecir") == .otro)
+        #expect(Sexo(guardado: "femenino") == .femenino)
+        #expect(Sexo(guardado: "desconocido") == nil)
     }
 
     @Test("Un contacto necesita nombre y un teléfono principal válido")
@@ -139,19 +117,6 @@ struct FichaMedicaTests {
         #expect(lista.estadoEfectivo == .sinResponder && !lista.respondida)
     }
 
-    // MARK: Cuánto está completa
-
-    @Test("El porcentaje cuenta nombre y teléfono, y cuenta No tengo / No lo sé como contestado")
-    func completitud() {
-        let soloCuenta = BorradorFicha(nombre: "Persona de Prueba", telefono: "8100000000")
-        #expect(ReglasFicha.porcentaje(de: soloCuenta) == 8)      // 2 de 25
-        var conRespuestas = soloCuenta
-        conRespuestas.alergias.marcar(.ninguna)
-        conRespuestas.enfermedades.marcar(.desconozco)
-        #expect(ReglasFicha.porcentaje(de: conRespuestas) == 16)  // 4 de 25
-        #expect(ReglasFicha.porcentaje(de: Self.borradorCompleto()) == 100)
-    }
-
     // MARK: Guardar, leer, editar y borrar
 
     @Test("Lo guardado se vuelve a leer igual (la ficha sobrevive a cerrar la app)")
@@ -163,7 +128,6 @@ struct FichaMedicaTests {
 
         let ficha = try #require(AlmacenFichaMedica.ficha(en: contexto))
         #expect(ficha.pesoKg == 72.5)
-        #expect(ficha.telefonoMedico == "8100000002")
         #expect(ficha.actualizadaEn == Self.hoy)
         #expect(ficha.consentimientoFecha == Self.hoy)
 
@@ -175,11 +139,11 @@ struct FichaMedicaTests {
         #expect(leido.discapacidades.estadoEfectivo == .desconozco)
         #expect(leido.enfermedades.elementos == ["Enfermedad de ejemplo"])
         #expect(leido.alergias.elementos.map(\.nombre) == ["Alergia A", "Alergia B"])
-        #expect(leido.alergias.elementos.map(\.gravedad) == [.leve, .anafilaxia])
-        #expect(leido.medicamentos.elementos.first?.frecuencia == "Cada 12 horas")
+        #expect(leido.alergias.elementos.map(\.categoria) == [.medicamento, .alimento])
+        #expect(leido.medicamentos.elementos.first?.recordatorio == false)
         #expect(leido.contactos.first?.telefonoPrincipal == "8100000001")
-        #expect(leido.observaciones == "Observación de ejemplo")
-        #expect(ReglasFicha.porcentaje(de: leido) == 100)
+        #expect(leido.sexo == .otro)
+        #expect(leido.compartirConPersonal)
     }
 
     @Test("Editar reemplaza las listas sin dejar registros sueltos y no duplica la ficha")
@@ -215,6 +179,46 @@ struct FichaMedicaTests {
         #expect(cuenta(ContactoEmergenciaFicha.self, en: contexto) == 0)
     }
 
+    @Test("Las horas del recordatorio se guardan como texto y se leen ordenadas")
+    func horasDeRecordatorio() {
+        let medicamento = MedicamentoBorrador(nombre: "Medicamento A", dosis: "10 mg", recordatorio: true, horas: [1200, 480])
+        #expect(medicamento.horasRaw == "480,1200")
+        #expect(medicamento.horasTexto == "8:00, 20:00")
+        #expect(MedicamentoBorrador.leerHoras("1200,480,9999,x") == [480, 1200])
+        #expect(MedicamentoBorrador.leerHoras("").isEmpty)
+    }
+
+    // MARK: Lo que se manda al servidor
+
+    @Test("La llamada manda contacto, tipo de sangre y solo alergias a medicamentos, con el consentimiento")
+    func datosDeLlamada() {
+        let datos = DatosMedicosEnvio.llamada(desde: Self.borradorCompleto())
+        #expect(datos.contactoNombre == "Contacto de Prueba")
+        #expect(datos.contactoParentesco == "Amistad")
+        #expect(datos.contactoTelefono == "8100000001")
+        #expect(datos.tipoSangre == "O+")
+        #expect(datos.alergias == "Alergia A")
+    }
+
+    @Test("Sin consentimiento no sale nada, y lo que no se llenó no se manda")
+    func sinConsentimientoOVacio() {
+        var b = Self.borradorCompleto()
+        b.compartirConPersonal = false
+        #expect(DatosMedicosEnvio.llamada(desde: b) == DatosMedicosLlamada())
+        #expect(DatosMedicosEnvio.alergiasDeCita(desde: b) == nil)
+
+        var vacio = BorradorFicha(nombre: "Persona de Prueba", telefono: "")
+        vacio.compartirConPersonal = true
+        #expect(DatosMedicosEnvio.llamada(desde: vacio) == DatosMedicosLlamada())
+        vacio.tipoSangre = .desconozco
+        #expect(DatosMedicosEnvio.llamada(desde: vacio).tipoSangre == nil)
+    }
+
+    @Test("La cita de nutrición manda solo alergias a alimentos")
+    func alergiasDeCita() {
+        #expect(DatosMedicosEnvio.alergiasDeCita(desde: Self.borradorCompleto()) == "Alergia B")
+    }
+
     // MARK: Asistente
 
     @Test("Omitir todas las secciones no guarda nada")
@@ -241,13 +245,13 @@ struct FichaMedicaTests {
     @Test("Continuar se detiene con un dato inválido; Omitir esta sección lo deshace y sigue")
     func continuarYOmitir() {
         let vm = AsistenteFichaViewModel(modo: .edicion, ficha: nil, nombre: "Persona de Prueba", telefono: "")
-        vm.borrador.correo = "sin-arroba"
+        vm.borrador.nombre = "X"
         #expect(!vm.continuar())
         #expect(vm.paso == .personal)
-        #expect(vm.error(.correo) != nil)
+        #expect(vm.error(.nombre) != nil)
         vm.omitirPaso()
         #expect(vm.paso == .datosMedicos)
-        #expect(vm.borrador.correo.isEmpty)
+        #expect(vm.borrador.nombre == "Persona de Prueba")
         #expect(!vm.hayCambios)
     }
 
@@ -271,6 +275,31 @@ struct FichaMedicaTests {
         #expect(nuevoNombre == "Persona de Prueba")
     }
 
+    @Test("En edición se guarda una sola sección sin recorrer los demás pasos")
+    func guardarDesdeUnaSeccion() throws {
+        let contexto = contexto()
+        let ficha = try AlmacenFichaMedica.guardar(Self.borradorCompleto(), en: contexto)
+        let vm = AsistenteFichaViewModel(modo: .edicion, ficha: ficha, nombre: "Persona de Prueba",
+                                         telefono: "+528100000000", paso: .alergias)
+        #expect(!vm.hayCambios)                                   // sin cambios, "Guardar" está apagado
+        vm.borrador.alergias.agregar(AlergiaBorrador(categoria: .alimento, nombre: "Alergia C"))
+        #expect(vm.hayCambios)
+        #expect(vm.guardar(en: contexto, actualizarNombre: { _ in }))
+        #expect(vm.paso == .alergias)                             // no tuvo que llegar a Privacidad
+        let guardada = try #require(AlmacenFichaMedica.ficha(en: contexto))
+        #expect(guardada.alergias.map(\.nombre).sorted() == ["Alergia A", "Alergia B", "Alergia C"])
+        #expect(guardada.tipoSangreRaw == TipoSangre.oPositivo.rawValue)   // lo demás sigue igual
+        #expect(cuenta(FichaMedica.self, en: contexto) == 1)
+    }
+
+    @Test("Omitir por ahora solo pregunta si la persona ya escribió algo")
+    func omitirConDatos() {
+        let vm = AsistenteFichaViewModel(modo: .registro, ficha: nil, nombre: "Persona de Prueba", telefono: "8100000000")
+        #expect(!vm.hayCambios)                                   // sale directo a la app
+        vm.borrador.tipoSangre = .aPositivo
+        #expect(vm.hayCambios)                                    // pregunta antes de perderlo
+    }
+
     // MARK: Cómo se muestra
 
     @Test("La ficha distingue no proporcionado, no lo sabe y ninguna")
@@ -285,10 +314,8 @@ struct FichaMedicaTests {
         b.tipoSangre = .abNegativo
         #expect(PresentacionFicha(borrador: b).tipoSangre == .valor("AB−"))
 
-        let completa = PresentacionFicha(borrador: Self.borradorCompleto(), hoy: Self.hoy)
-        #expect(completa.nombreYEdad == "Persona de Prueba, 36 años")
-        #expect(completa.hayAlergiaImportante)
-        #expect(completa.alergiasOrdenadas.first?.nombre == "Alergia B")   // la anafilaxia va primero
+        let completa = PresentacionFicha(borrador: Self.borradorCompleto())
+        #expect(completa.nombre == "Persona de Prueba")
         #expect(completa.peso == .valor("72.5 kg"))
     }
 

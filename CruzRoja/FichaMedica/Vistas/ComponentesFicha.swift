@@ -1,31 +1,22 @@
 // Ficha médica digital · Piezas que se repiten en el asistente y en "Mi ficha médica".
 // Usan el estilo único de la app (Comun/Estilo.swift): el rojo, .tarjeta(), .ficha(), Campo.
 
-import PhotosUI
 import SwiftUI
 
 // MARK: - Encabezado del asistente
 
-/// "Paso 2 de 8 · Datos médicos", la barra de avance y cuánto está completa la ficha.
+/// "Paso 2 de 7 · Datos médicos" y la barra de avance.
 struct EncabezadoAsistente: View {
     let paso: PasoFicha
     let numero: Int
     let total: Int
     let progreso: Double
-    let porcentaje: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Paso \(numero) de \(total)", systemImage: paso.icono)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.rojoCruzRoja)
-                Spacer()
-                Text("Ficha completa al \(porcentaje) %")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
+            Label("Paso \(numero) de \(total)", systemImage: paso.icono)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.rojoCruzRoja)
             ProgressView(value: progreso)
                 .tint(Color.rojoCruzRoja)
                 .accessibilityLabel("Avance")
@@ -95,12 +86,15 @@ struct SelectorMultiple: View {
 struct RespuestaRapida: View {
     let estado: EstadoRespuesta
     let textoNinguna: String
+    var permiteDesconozco = true
     let marcar: (EstadoRespuesta) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             boton(textoNinguna, icono: "checkmark.circle", valor: .ninguna)
-            boton("No lo sé", icono: "questionmark.circle", valor: .desconozco)
+            if permiteDesconozco {
+                boton("No lo sé", icono: "questionmark.circle", valor: .desconozco)
+            }
         }
     }
 
@@ -239,43 +233,5 @@ struct EtiquetaEstado: View {
             Label(texto, systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         }
-    }
-}
-
-// MARK: - Foto de perfil
-
-/// Foto redonda, o un icono si no hay.
-struct FotoCircular: View {
-    let datos: Data?
-    var tamano: CGFloat = 72
-
-    var body: some View {
-        Group {
-            if let datos, let imagen = UIImage(data: datos) {
-                Image(uiImage: imagen).resizable().scaledToFill()
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .foregroundStyle(Color.rojoCruzRoja.opacity(0.8))
-            }
-        }
-        .frame(width: tamano, height: tamano)
-        .clipShape(Circle())
-        .accessibilityHidden(true)
-    }
-}
-
-enum FotoPerfil {
-    /// Reduce la foto a 512 px por lado y la pasa a JPEG: ocupa poco y se ve bien en la ficha.
-    static func reducir(_ datos: Data, lado: CGFloat = 512) -> Data? {
-        guard let imagen = UIImage(data: datos) else { return nil }
-        let escala = min(1, lado / max(imagen.size.width, imagen.size.height))
-        let tamano = CGSize(width: imagen.size.width * escala, height: imagen.size.height * escala)
-        let formato = UIGraphicsImageRendererFormat.default()
-        formato.scale = 1
-        let reducida = UIGraphicsImageRenderer(size: tamano, format: formato).image { _ in
-            imagen.draw(in: CGRect(origin: .zero, size: tamano))
-        }
-        return reducida.jpegData(compressionQuality: 0.8)
     }
 }
